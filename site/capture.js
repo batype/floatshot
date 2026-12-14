@@ -1,8 +1,12 @@
+import { selectRegion, cropFrame } from './region.js';
+
 // Keep the picker in the clicked window so it has focus and user activation.
 export class CaptureSession {
   stream = null;
   busy = false;
   generation = 0;
+  region = null;
+  picker = null;
 
   constructor(onChange, onFrame, onError) {
     this.onChange = onChange;
@@ -12,20 +16,24 @@ export class CaptureSession {
 
   stop() {
     this.generation++;
+    this.picker?.abort();
+    this.picker = null;
+    this.region = null;
     this.stream?.getTracks().forEach(track => track.stop());
     this.stream = null;
     this.busy = false;
     this.onChange();
   }
 
-  async shoot(source, continuous) {
+  async shoot(source, continuous, select = false) {
     if (this.busy) return;
     const current = ++this.generation;
+    const first = !this.stream;
     this.busy = true;
     this.onChange();
     try {
       if (!this.stream) {
-        const options = { video: true, audio: false };
+        const options = { video: { displaySurface: 'monitor' }, audio: false, surfaceSwitching: 'exclude' };
         if (source.CaptureController?.prototype.setFocusBehavior) {
           try {
             const controller = new source.CaptureController();
@@ -50,7 +58,31 @@ export class CaptureSession {
       const [track] = this.stream.getVideoTracks();
       if (track.readyState !== 'live' || !track.enabled) throw new Error('共享已结束，请重新截图。');
       const image = await takeFrame(source, this.stream, track);
-      if (current === this.generation) this.onFrame(image);
+      if (current !== this.generation) return;
+      const changed = this.region && (image.width !== this.region.sourceWidth || image.height !== this.region.sourceHeight);
+      if (select || changed) {
+        // A single capture needs no live stream while the user selects the frozen frame.
+        if (!continuous) {
+          this.stream.getTracks().forEach(t => t.stop());
+          this.stream = null;
+        }
+        this.picker = new AbortController();
+        this.onChange();
+        const region = await selectRegion(source, image, {
+          changed, stop: continuous ? () => this.stop() : null, signal: this.picker.signal,
+        });
+        if (current !== this.generation) return;
+        this.picker = null;
+        if (!region) {
+          if (first) this.stop();
+          return;
+        }
+        this.region = region;
+      }
+      if (!this.region) return this.onFrame(image);
+      const cropped = cropFrame(image, this.region);
+      image.width = 0;
+      this.onFrame(cropped);
     } catch (error) {
       if (current !== this.generation) return;
       this.stop();

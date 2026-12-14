@@ -49,10 +49,17 @@
           <label><input type="radio" name="mode" value="continuous"><span><strong>连续截图</strong><small>一次授权，多次截图，手动停止共享</small></span></label>
         </div>
         <button class="primary large" id="pip"><i data-icon="float"></i><span>开启桌面悬浮窗</span></button>
-        <button class="large outline" id="capture"><i data-icon="camera"></i><span>直接截图</span></button>
-        <button class="stop large" id="stop" hidden><i data-icon="stop"></i>停止共享</button>
+        <div class="capture-row">
+          <button class="large outline" id="capture"><i data-icon="camera"></i><span>直接截图</span></button>
+          <button class="large outline" id="region"><i data-icon="crop"></i><span>框选截图</span></button>
+        </div>
+        <div class="capture-row session-row">
+          <button id="whole" hidden>清除选区</button>
+          <button id="switch" hidden>换屏</button>
+          <button class="stop" id="stop" hidden><i data-icon="stop"></i>停止共享</button>
+        </div>
         <p class="status" role="status" id="status"></p>
-        <div class="tip"><i data-icon="info"></i><p id="tip">开启悬浮窗后，可将主页面最小化。截图后点击图钉，可将多张图片一起置顶。</p></div>
+        <div class="tip"><i data-icon="info"></i><p id="tip">多屏办公时，在「整个屏幕」中选一块显示器。连续截图可沿用同一屏幕和选区。</p></div>
       </section>
     </div>
     <section class="history panel">
@@ -104,6 +111,8 @@
     <div class="body">
       <h3>悬浮在桌面上</h3><p>使用桌面版 Chrome 或 Edge 打开本页，点击「开启桌面悬浮窗」。可以最小化主窗口，请保持标签页打开。若浏览器或公司策略限制画中画，请用主页面的「直接截图」。</p>
       <h3>选择要截取的内容</h3><p>点击截图按钮，在浏览器中选择标签页、窗口或整个屏幕。共享全屏可能拍到悬浮窗，可先将它移到一旁。首次授权时浏览器可能切回共享窗口。可先在主页面开启连续截图并授权，再最小化。连续模式下，点击「停止共享」、关闭悬浮窗或使用浏览器的停止按钮都可结束会话。</p>
+      <h3>只截一块屏幕或区域</h3><p>在「整个屏幕」中选择目标显示器，或只共享一个应用窗口。「直接截图」保留所选画面。「框选截图」会在当前工作台或悬浮窗中定格画面，拖动鼠标，松开后只保留选区。按 Esc 取消，不新增记录。可拖动悬浮窗边缘放大预览。</p>
+      <p>连续模式下，点「截取选区」可重复截取同一位置。点「重新框选」改变范围，点「清除选区」恢复完整画面。点「换屏」会结束原共享并重新选择来源，原选区随之清除。选择新屏幕后，如之前有选区，会提示重新框选。</p>
       <h3>框选、标注与导出</h3><p>在预览上拖动，松开后裁剪。切换到画笔可标注，撤销可恢复上一步。悬浮窗可直接复制或保存，也可点「编辑」返回主页面。</p>
       <h3>将多张截图固定在桌面</h3><p>在画布点「固定到桌面」可保留当前裁剪与标注。在最近截图或悬浮窗点图钉可追加原图。多张图共用一个置顶窗口，最多 10 张。点击图片可放大或还原，鼠标移到图片上可复制或取消固定。点击「只看贴图」隐藏工具栏。主页面可最小化，刷新页面或关闭悬浮窗会解除全部固定。</p>
       <h3>本机记录</h3><p>点击缩略图查看原图，按左右方向键切换，按 Esc 关闭。点「编辑」会将原图载入工作台，替换当前编辑内容。悬浮窗中点「记录」可翻看、复制和保存。临时记录最多 10 张，刷新或关闭标签页时清除。开启本机保存后，后续截图和导入图会保留最近 10 张原图。关闭保存后，已有本机记录仍可查看或删除。浏览器或系统禁用屏幕捕获时，仍可导入图片。</p>
@@ -118,9 +127,22 @@
       </div>
     </article>
   </template>
+  <template id="picker">
+    <dialog class="region-picker" aria-label="在所选画面中框选截图">
+      <div class="region-bar">
+        <strong class="region-info"></strong>
+        <button class="region-stop" hidden>停止共享</button>
+        <button class="region-cancel" title="取消框选 (Esc)">取消</button>
+      </div>
+      <div class="region-stage">
+        <div class="region-frame"><div class="selection" hidden></div></div>
+      </div>
+    </dialog>
+  </template>
   <template id="mini">
     <div class="mini-row">
       <button class="primary" id="snap"><i data-icon="camera"></i><span>截图</span></button>
+      <button id="mini-region" title="框选截图"><i data-icon="crop"></i><span>框选</span></button>
       <button class="stop" id="end" hidden>停止共享</button>
       <button id="back"><i data-icon="pen"></i><span>编辑</span></button>
     </div>
@@ -138,7 +160,7 @@
       <button id="mini-pin" aria-label="固定历史截图" title="固定历史截图"><i data-icon="pin"></i></button>
       <button id="mini-save" aria-label="保存原图" title="保存原图"><i data-icon="download"></i></button>
     </div>
-    <div class="mini-footer"><div id="mini-status" role="status"></div><button id="records" aria-expanded="false"><i data-icon="clock"></i><span>记录</span></button></div>
+    <div class="mini-footer"><div id="mini-status" role="status"></div><button id="mini-whole" hidden>清除选区</button><button id="mini-switch" hidden>换屏</button><button id="records" aria-expanded="false"><i data-icon="clock"></i><span>记录</span></button></div>
     <section id="board" hidden aria-label="桌面贴图">
       <div class="board-bar">
         <strong><i data-icon="pin"></i><span id="pin-count"></span></strong>

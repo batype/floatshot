@@ -211,6 +211,79 @@ async function test() {
     await main.click('#clear');
     await records.first().waitFor({ state: 'detached' });
     console.log('History preview, clipboard pixels, export, edit, persistence, session expiry and deletion passed');
+    // Capture a small rectangle from the right quarter. A full-frame fallback would be blue.
+    await source.evaluate(() => {
+      document.body.style.background = 'linear-gradient(to right, rgb(35,100,200) 75%, rgb(215,100,30) 75%) fixed';
+    });
+    await main.bringToFront();
+    async function selectRight(page) {
+      const canvas = page.locator('.region-frame canvas');
+      await canvas.waitFor();
+      const [width, height] = await canvas.evaluate(c => [c.width, c.height]);
+      const box = await canvas.boundingBox();
+      await page.mouse.move(box.x + box.width * .96, box.y + box.height * .8);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * .80, box.y + box.height * .2, {steps:5});
+      await page.locator('.selection').waitFor();
+      await page.mouse.up();
+      await canvas.waitFor({state:'detached'});
+      const result = await main.locator('#canvas').evaluate(c => [c.width, c.height]);
+      assert.ok(Math.abs(result[0] / width - .16) < .025);
+      assert.ok(Math.abs(result[1] / height - .6) < .025);
+      assert.ok((await pixel())[0] > 195);
+      return result;
+    }
+    await main.check('[value=single]');
+    await main.click('#region');
+    await main.locator('.region-picker').waitFor();
+    assert.equal(await main.locator('#stop').isVisible(), false);
+    await main.keyboard.press('Escape');
+    await main.locator('.region-picker').waitFor({state:'detached'});
+    assert.equal(await records.count(), 0);
+    await main.check('#remember');
+    await main.click('#region');
+    const selected = await selectRight(main);
+    await records.first().waitFor();
+    await main.reload();
+    const stored = records.first().locator('img');
+    await stored.waitFor();
+    assert.deepEqual(await stored.evaluate(async img => {
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    }), selected);
+    assert.equal(await records.count(), 1);
+    console.log('Single region, Escape cancellation and cropped-only IndexedDB history passed');
+
+    await main.check('[value=continuous]');
+    await main.click('#pip');
+    await main.waitForFunction(() => window.documentPictureInPicture?.window?.document.querySelector('#snap'));
+    const mini = await findPip(context, main, source);
+    mini.setDefaultTimeout(12000);
+    await client.send('Browser.setWindowBounds', {windowId, bounds: {windowState: 'minimized'}});
+    await mini.bringToFront();
+    await mini.click('#mini-region');
+    const originalSize = await selectRight(mini);
+    await records.nth(1).waitFor({state:'attached'});
+    assert.equal(await mini.locator('#mini-whole').isVisible(), true);
+    assert.equal((await client.send('Browser.getWindowBounds', {windowId})).bounds.windowState, 'minimized');
+    await source.evaluate(() => {
+      document.body.style.background = 'linear-gradient(to right, rgb(35,100,200) 75%, rgb(30,225,60) 75%) fixed';
+    });
+    await mini.click('#snap');
+    await records.nth(2).waitFor({state:'attached'});
+    assert.ok((await pixel())[1] > 195);
+    assert.deepEqual(await main.locator('#canvas').evaluate(c => [c.width,c.height]), originalSize);
+    await mini.click('#mini-region');
+    await mini.click('.region-cancel');
+    assert.equal(await mini.locator('#mini-whole').isVisible(), true);
+    await mini.click('#mini-switch');
+    await mini.locator('.region-picker').waitFor();
+    assert.equal(await records.count(), 3);
+    await mini.click('.region-stop');
+    assert.equal(await mini.locator('#end').isVisible(), false);
+    assert.equal(await mini.locator('#mini-whole').isVisible(), false);
+    assert.equal(await records.count(), 3);
+    console.log('Minimized PiP region, new pixels in same region, reselection, source change and stop passed');
   } finally { await browser.close(); }
 }
 

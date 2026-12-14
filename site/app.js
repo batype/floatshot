@@ -57,17 +57,31 @@ function update() {
   const live = !!session.stream;
   const busy = session.busy;
   const continuous = mode() === 'continuous';
-  const label = busy ? (live ? '正在截图…' : '请选择共享内容…') : live ? '再次截图' : '直接截图';
+  const region = session.region;
+  const label = busy ? (session.picker ? '框选中…' : '请稍候…') : region ? '截取选区' : live ? '再次截图' : '直接截图';
+  const surface = session.stream?.getVideoTracks()[0]?.getSettings().displaySurface;
+  const sourceName = { monitor: '屏幕', window: '窗口', browser: '标签页' }[surface] || '画面';
+  const scoped = live && continuous;
+  function controls(crop, swap, clear) {
+    crop.disabled = !canCapture || busy;
+    crop.querySelector('span').textContent = crop === $('region')
+      ? (region ? '重新框选' : '框选截图') : (region ? '重选' : '框选');
+    swap.hidden = !scoped;
+    clear.hidden = !scoped || !region;
+    swap.disabled = clear.disabled = busy;
+  }
+  controls($('region'), $('switch'), $('whole'));
   $('capture').disabled = !canCapture || busy;
   $('capture').querySelector('span').textContent = label;
   $('pip').disabled = !floating && (!canFloat || !canCapture || busy);
   $('pip').querySelector('span').textContent = floating ? '关闭桌面悬浮窗' : '开启桌面悬浮窗';
   $('stop').hidden = !live;
   document.querySelectorAll('[name="mode"]').forEach(input => { input.disabled = busy; });
-  const sharing = live && continuous ? '正在共享画面' : '';
+  const sharing = scoped ? '共享' + sourceName + (region ? ' · 选区 ' + region.width + ' × ' + region.height : '') : '';
   $('status').textContent = [sharing, message].filter(Boolean).join(' · ');
   if (!floating || floating.closed) return;
-  mini('snap').querySelector('span').textContent = busy ? '请稍候…' : '截图';
+  controls(mini('mini-region'), mini('mini-switch'), mini('mini-whole'));
+  mini('snap').querySelector('span').textContent = busy ? '请稍候…' : region ? '截选区' : '截图';
   mini('snap').disabled = !canCapture || busy;
   mini('end').hidden = !live;
   mini('result').hidden = !editor.ready || history.browsing;
@@ -84,9 +98,20 @@ function update() {
   }
 }
 
-function shoot(source) {
+function shoot(source, select = false) {
   message = '';
-  session.shoot(source, mode() === 'continuous');
+  session.shoot(source, mode() === 'continuous', select);
+}
+
+function switchSource(source) {
+  const reselect = !!session.region;
+  session.stop();
+  shoot(source, reselect);
+}
+
+function clearRegion() {
+  session.region = null;
+  notice('已清除选区，下次截取完整共享画面。');
 }
 
 function png() {
@@ -154,6 +179,9 @@ function prepareFloating(win) {
     update();
   });
   mini('snap').onclick = () => shoot(win);
+  mini('mini-region').onclick = () => shoot(win, true);
+  mini('mini-switch').onclick = () => switchSource(win);
+  mini('mini-whole').onclick = clearRegion;
   mini('end').onclick = stop;
   mini('quick-pin').onclick = () => pin();
   mini('quick-copy').onclick = () => copy(win);
@@ -189,6 +217,9 @@ function stop() {
   notice('已停止共享。');
 }
 $('capture').onclick = () => shoot(window);
+$('region').onclick = () => shoot(window, true);
+$('switch').onclick = () => switchSource(window);
+$('whole').onclick = clearRegion;
 $('stop').onclick = stop;
 $('copy').onclick = () => copy(window);
 $('save').onclick = () => save(window);

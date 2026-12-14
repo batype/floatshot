@@ -15,12 +15,17 @@ const mini = id => floating?.document.getElementById(id);
 decorate(document);
 drawLandscape($('art'));
 const editor = createEditor(update);
-const history = setupHistory(image => {
-  editor.load(image);
-  notice('已打开本机记录。');
-}, notice);
+const history = setupHistory({
+  load(image) {
+    editor.load(image);
+    $('stage').scrollIntoView({ block: 'center' });
+    notice('已载入原图。');
+  },
+  copy, save, notice,
+});
 
 function receive(image) {
+  history.closeGallery();
   editor.load(image);
   history.add(image);
   notice('截图已就绪。');
@@ -62,9 +67,9 @@ function update() {
   mini('snap').querySelector('span').textContent = busy ? '请稍候…' : '截图';
   mini('snap').disabled = busy;
   mini('end').hidden = !live;
-  mini('result').hidden = !editor.ready;
+  mini('result').hidden = !editor.ready || history.browsing;
   const modeStatus = continuous ? '连续截图 · 尚未共享' : '普通截图 · 截完自动停止';
-  mini('mini-status').textContent = [sharing, message].filter(Boolean).join(' · ') || modeStatus;
+  mini('mini-status').textContent = [sharing, message || history.position].filter(Boolean).join(' · ') || modeStatus;
   if (editor.ready) {
     const thumb = mini('thumb');
     const scale = Math.min(thumb.width / editor.image.width, thumb.height / editor.image.height);
@@ -87,28 +92,28 @@ function png() {
   });
 }
 
-async function copy(source) {
+async function copy(source, blob, feedback = notice) {
   try {
-    const item = new source.ClipboardItem({ 'image/png': png() });
+    const item = new source.ClipboardItem({ 'image/png': blob || png() });
     await source.navigator.clipboard.write([item]);
-    notice('图片已复制。');
-  } catch { notice('无法写入剪贴板，请使用保存 PNG。'); }
+    feedback('图片已复制。');
+  } catch { feedback('无法写入剪贴板，请保存 PNG。'); }
 }
 
-async function save(source) {
+async function save(source, blob, feedback = notice) {
   try {
     const link = source.document.createElement('a');
     link.download = 'FloatShot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.png';
-    link.href = URL.createObjectURL(await png());
+    link.href = URL.createObjectURL(blob || await png());
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-  } catch { notice('保存失败，请回到主页面重试。'); }
+  } catch { feedback('保存失败，请回到主页面重试。'); }
 }
 
 $('pip').onclick = async () => {
   if (floating) return floating.close();
   try {
-    const win = await window.documentPictureInPicture.requestWindow({ width: 340, height: 156 });
+    const win = await window.documentPictureInPicture.requestWindow({ width: 340, height: 178 });
     const doc = win.document;
     doc.title = 'FloatShot';
     doc.documentElement.lang = 'zh-CN';
@@ -123,15 +128,19 @@ $('pip').onclick = async () => {
     const openedAt = Date.now();
     win.addEventListener('pagehide', () => {
       if (floating !== win) return;
+      history.detach();
       floating = null;
       session.stop();
       notice(Date.now() - openedAt < 1200
         ? '悬浮窗未能保持打开，请在桌面版 Chrome 或 Edge 中打开本页。'
         : '悬浮窗已关闭。');
     }, { once: true });
+    history.attach(win, navigating => {
+      if (navigating) message = '';
+      update();
+    });
     mini('snap').onclick = () => shoot(win);
     mini('end').onclick = stop;
-    mini('back').onclick = () => window.focus();
     mini('quick-copy').onclick = () => copy(win);
     mini('quick-save').onclick = () => save(win);
     message = '';

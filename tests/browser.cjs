@@ -38,6 +38,7 @@ async function test() {
     main.on('pageerror', error => console.error(error.message));
     await main.goto(host);
     main.setDefaultTimeout(12000);
+    await main.check('#remember');
     await main.click('#pip');
     await main.waitForFunction(() => window.documentPictureInPicture?.window?.document.querySelector('#snap'));
     console.log('Native Document PiP opened');
@@ -46,7 +47,11 @@ async function test() {
     const client = await context.newCDPSession(main);
     const {windowId} = await client.send('Browser.getWindowForTarget');
     await client.send('Browser.setWindowBounds', {windowId, bounds: {windowState: 'minimized'}});
+    await main.waitForFunction(() => document.hidden, null, {polling: 100});
     await floating.bringToFront();
+    const state = await client.send('Browser.getWindowBounds', {windowId});
+    assert.equal(state.bounds.windowState, 'minimized');
+    console.log('Main window confirmed minimized at shutter click');
     await floating.click('#snap');
     try {
       await floating.locator('#result').waitFor({state:'visible'});
@@ -91,6 +96,17 @@ async function test() {
     await main.click('#save');
     assert.match((await download).suggestedFilename(), /\.png$/);
     console.log('Crop, undo and download passed');
+    await main.click('#copy');
+    await main.getByText('图片已复制。', {exact: true}).waitFor();
+    await main.locator('#history img').nth(2).waitFor();
+    await main.reload();
+    await main.locator('#history img').nth(2).waitFor();
+    await main.locator('#history button').first().click();
+    await main.locator('#canvas').waitFor();
+    main.once('dialog', dialog => dialog.accept());
+    await main.click('#clear');
+    await main.locator('#history img').first().waitFor({ state: 'detached' });
+    console.log('Clipboard and IndexedDB saved, restored and cleared');
   } finally { await browser.close(); }
 }
 

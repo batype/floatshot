@@ -56,13 +56,15 @@ function update() {
   $('pip').querySelector('span').textContent = floating ? '关闭桌面悬浮窗' : '开启桌面悬浮窗';
   $('stop').hidden = !live;
   document.querySelectorAll('[name="mode"]').forEach(input => { input.disabled = busy; });
-  $('status').textContent = message || (live && continuous ? '正在共享画面，点击截图才会保存一帧。' : '');
-  if (!floating) return;
+  const sharing = live && continuous ? '正在共享画面' : '';
+  $('status').textContent = [sharing, message].filter(Boolean).join(' · ');
+  if (!floating || floating.closed) return;
   mini('snap').querySelector('span').textContent = busy ? '请稍候…' : '截图';
   mini('snap').disabled = busy;
   mini('end').hidden = !live;
   mini('result').hidden = !editor.ready;
-  mini('mini-status').textContent = message || (live ? '连续截图 · 正在共享' : continuous ? '连续截图 · 尚未共享' : '普通截图 · 截完自动停止');
+  const modeStatus = continuous ? '连续截图 · 尚未共享' : '普通截图 · 截完自动停止';
+  mini('mini-status').textContent = [sharing, message].filter(Boolean).join(' · ') || modeStatus;
   if (editor.ready) {
     const thumb = mini('thumb');
     const scale = Math.min(thumb.width / editor.image.width, thumb.height / editor.image.height);
@@ -118,11 +120,14 @@ $('pip').onclick = async () => {
     doc.body.append(doc.importNode($('mini').content, true));
     decorate(doc);
     floating = win;
+    const openedAt = Date.now();
     win.addEventListener('pagehide', () => {
       if (floating !== win) return;
       floating = null;
       session.stop();
-      notice('悬浮窗已关闭。');
+      notice(Date.now() - openedAt < 1200
+        ? '悬浮窗未能保持打开，请在桌面版 Chrome 或 Edge 中打开本页。'
+        : '悬浮窗已关闭。');
     }, { once: true });
     mini('snap').onclick = () => shoot(win);
     mini('end').onclick = stop;

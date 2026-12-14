@@ -58,6 +58,7 @@ export function createEditor(onChange) {
       ctx.stroke();
     } else {
       const area = selection(e);
+      if (!area[2] || !area[3]) return;
       ctx.clearRect(0, 0, image.width, image.height);
       ctx.drawImage(drag.before, 0, 0);
       ctx.fillStyle = '#10272180';

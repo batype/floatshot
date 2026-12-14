@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
 const { readFile } = require('node:fs/promises');
 const { once } = require('node:events');
+const { setTimeout: delay } = require('node:timers/promises');
 const { extname } = require('node:path');
 
 const server = createServer(async (req, res) => {
@@ -47,7 +48,12 @@ async function test() {
     const client = await context.newCDPSession(main);
     const {windowId} = await client.send('Browser.getWindowForTarget');
     await client.send('Browser.setWindowBounds', {windowId, bounds: {windowState: 'minimized'}});
-    await main.waitForFunction(() => document.hidden, null, {polling: 100});
+    // PiP can keep the opener's document visible to Chrome while its window is minimized.
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const current = await client.send('Browser.getWindowBounds', {windowId});
+      if (current.bounds.windowState === 'minimized') break;
+      await delay(100);
+    }
     await floating.bringToFront();
     const state = await client.send('Browser.getWindowBounds', {windowId});
     assert.equal(state.bounds.windowState, 'minimized');
@@ -63,6 +69,8 @@ async function test() {
       const canvas = document.querySelector('#canvas');
       return Array.from(canvas.getContext('2d').getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data);
     });
+    const after = await client.send('Browser.getWindowBounds', {windowId});
+    console.log('Main window state after capture:', after.bounds.windowState);
     const color = await pixel();
     console.log('Captured fixture from PiP', color);
     assert.ok(Math.abs(color[2]-200) < 10 && Math.abs(color[0]-35) < 10);

@@ -34,7 +34,7 @@ function readRecords(db, change) {
   });
 }
 
-export function setupHistory({ load, copy, save, notice }) {
+export function setupHistory({ load, copy, save, pin, notice }) {
   const remember = $('remember');
   const list = $('history');
   const viewer = $('viewer');
@@ -90,6 +90,7 @@ export function setupHistory({ load, copy, save, notice }) {
     if (event.key === 'ArrowRight') $('next').click();
   };
   $('copy-record').onclick = () => copy(window, selected.blob, feedback);
+  $('pin-record').onclick = () => pin(selected.blob, feedback);
   $('save-record').onclick = () => save(window, selected.blob, feedback);
   $('delete-record').onclick = () => remove(selected);
   $('edit-record').onclick = async () => {
@@ -117,6 +118,7 @@ export function setupHistory({ load, copy, save, notice }) {
     time.title = describe(entry);
     item.querySelector('.metadata span').textContent = entry.local ? '本机' : '临时';
     item.querySelector('.duplicate').onclick = () => copy(window, entry.blob, feedback);
+    item.querySelector('.pin-record').onclick = () => pin(entry.blob, feedback);
     item.querySelector('.download').onclick = () => save(window, entry.blob, feedback);
     item.querySelector('.remove').onclick = () => remove(entry);
     return item;
@@ -241,6 +243,7 @@ export function setupHistory({ load, copy, save, notice }) {
       mini('mini-prev').onclick = () => selectGallery(galleryIndex() - 1);
       mini('mini-next').onclick = () => selectGallery(galleryIndex() + 1);
       mini('mini-copy').onclick = () => copy(win, entries[galleryIndex()].blob);
+      mini('mini-pin').onclick = () => pin(entries[galleryIndex()].blob);
       mini('mini-save').onclick = () => save(win, entries[galleryIndex()].blob);
       renderGallery();
     },

@@ -1,3 +1,4 @@
+import { createBoard } from './board.js';
 import { CaptureSession } from './capture.js';
 import { createEditor } from './editor.js';
 import { setupHistory } from './history.js';
@@ -8,6 +9,8 @@ const mode = () => document.querySelector('[name="mode"]:checked').value;
 const canFloat = !!window.documentPictureInPicture?.requestWindow;
 const canCapture = !!navigator.mediaDevices?.getDisplayMedia;
 let floating = null;
+let board;
+let opening;
 let message = '';
 let noticeTimer;
 const mini = id => floating?.document.getElementById(id);
@@ -21,7 +24,7 @@ const history = setupHistory({
     $('stage').scrollIntoView({ block: 'center' });
     notice('已载入原图。');
   },
-  copy, save, notice,
+  copy, save, pin, notice,
 });
 
 function receive(image) {
@@ -57,7 +60,7 @@ function update() {
   const label = busy ? (live ? '正在截图…' : '请选择共享内容…') : live ? '再次截图' : '直接截图';
   $('capture').disabled = !canCapture || busy;
   $('capture').querySelector('span').textContent = label;
-  $('pip').disabled = !canFloat || !canCapture || busy;
+  $('pip').disabled = !floating && (!canFloat || !canCapture || busy);
   $('pip').querySelector('span').textContent = floating ? '关闭桌面悬浮窗' : '开启桌面悬浮窗';
   $('stop').hidden = !live;
   document.querySelectorAll('[name="mode"]').forEach(input => { input.disabled = busy; });
@@ -65,7 +68,7 @@ function update() {
   $('status').textContent = [sharing, message].filter(Boolean).join(' · ');
   if (!floating || floating.closed) return;
   mini('snap').querySelector('span').textContent = busy ? '请稍候…' : '截图';
-  mini('snap').disabled = busy;
+  mini('snap').disabled = !canCapture || busy;
   mini('end').hidden = !live;
   mini('result').hidden = !editor.ready || history.browsing;
   const modeStatus = continuous ? '连续截图 · 尚未共享' : '普通截图 · 截完自动停止';
@@ -110,41 +113,73 @@ async function save(source, blob, feedback = notice) {
   } catch { feedback('保存失败，请回到主页面重试。'); }
 }
 
+function openFloating(forPins) {
+  if (floating && !floating.closed) return Promise.resolve(floating);
+  if (!opening) {
+    const size = forPins ? { width: 580, height: 480 } : { width: 340, height: 178 };
+    opening = window.documentPictureInPicture.requestWindow(size)
+      .then(prepareFloating)
+      .finally(() => { opening = null; });
+  }
+  return opening;
+}
+
+function prepareFloating(win) {
+  const doc = win.document;
+  doc.title = 'FloatShot';
+  doc.documentElement.lang = 'zh-CN';
+  const sheet = doc.createElement('link');
+  sheet.rel = 'stylesheet';
+  sheet.href = new URL('./style.css', location.href).href;
+  doc.head.append(sheet);
+  doc.body.className = 'mini';
+  doc.body.append(doc.importNode($('mini').content, true));
+  decorate(doc);
+  floating = win;
+  const openedAt = Date.now();
+  win.addEventListener('pagehide', () => {
+    if (floating !== win) return;
+    board.dispose();
+    board = null;
+    history.detach();
+    floating = null;
+    session.stop();
+    notice(Date.now() - openedAt < 1200
+      ? '悬浮窗未能保持打开，请在桌面版 Chrome 或 Edge 中打开本页。'
+      : '悬浮窗已关闭。');
+  }, { once: true });
+  board = createBoard(win, copy);
+  history.attach(win, navigating => {
+    if (navigating) message = '';
+    update();
+  });
+  mini('snap').onclick = () => shoot(win);
+  mini('end').onclick = stop;
+  mini('quick-pin').onclick = () => pin();
+  mini('quick-copy').onclick = () => copy(win);
+  mini('quick-save').onclick = () => save(win);
+  message = '';
+  update();
+  return win;
+}
+
+async function pin(blob, feedback = notice) {
+  if (!canFloat) return feedback('此浏览器无法置顶图片，请在桌面版 Chrome 或 Edge 中打开。');
+  try {
+    // Start opening the native window in this click, before any asynchronous PNG encoding.
+    const [win, snapshot] = await Promise.all([openFloating(true), blob || png()]);
+    if (win.closed || win !== floating) return;
+    feedback(board.add(snapshot));
+  } catch {
+    feedback('无法固定到桌面，请检查画中画权限。');
+  }
+}
+
+$('pin').onclick = () => pin();
 $('pip').onclick = async () => {
   if (floating) return floating.close();
   try {
-    const win = await window.documentPictureInPicture.requestWindow({ width: 340, height: 178 });
-    const doc = win.document;
-    doc.title = 'FloatShot';
-    doc.documentElement.lang = 'zh-CN';
-    const sheet = doc.createElement('link');
-    sheet.rel = 'stylesheet';
-    sheet.href = new URL('./style.css', location.href).href;
-    doc.head.append(sheet);
-    doc.body.className = 'mini';
-    doc.body.append(doc.importNode($('mini').content, true));
-    decorate(doc);
-    floating = win;
-    const openedAt = Date.now();
-    win.addEventListener('pagehide', () => {
-      if (floating !== win) return;
-      history.detach();
-      floating = null;
-      session.stop();
-      notice(Date.now() - openedAt < 1200
-        ? '悬浮窗未能保持打开，请在桌面版 Chrome 或 Edge 中打开本页。'
-        : '悬浮窗已关闭。');
-    }, { once: true });
-    history.attach(win, navigating => {
-      if (navigating) message = '';
-      update();
-    });
-    mini('snap').onclick = () => shoot(win);
-    mini('end').onclick = stop;
-    mini('quick-copy').onclick = () => copy(win);
-    mini('quick-save').onclick = () => save(win);
-    message = '';
-    update();
+    await openFloating(false);
   } catch {
     notice('当前浏览器无法打开悬浮窗，请直接截图。');
   }

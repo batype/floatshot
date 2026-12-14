@@ -1,4 +1,5 @@
 const paths = {
+  pin: 'M14 3l7 7-2 2-2-1-5 5v3l-7-7h3l5-5-1-2zM8.5 15.5 3 21',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
   left: 'M15 5l-7 7 7 7',
   right: 'M9 5l7 7-7 7',

@@ -35,6 +35,7 @@
             <button id="undo"><i data-icon="undo"></i>撤销</button>
           </div>
           <div class="group">
+            <button id="pin" data-pin><i data-icon="pin"></i>固定到桌面</button>
             <button id="copy"><i data-icon="copy"></i>复制</button>
             <button id="save" class="primary"><i data-icon="download"></i>保存 PNG</button>
           </div>
@@ -51,7 +52,7 @@
         <button class="large outline" id="capture"><i data-icon="camera"></i><span>直接截图</span></button>
         <button class="stop large" id="stop" hidden><i data-icon="stop"></i>停止共享</button>
         <p class="status" role="status" id="status"></p>
-        <div class="tip"><i data-icon="info"></i><p id="tip">开启悬浮窗后，可将主页面最小化。在其他应用上方点击悬浮窗即可截图。</p></div>
+        <div class="tip"><i data-icon="info"></i><p id="tip">开启悬浮窗后，可将主页面最小化。截图后点击图钉，可将多张图片一起置顶。</p></div>
       </section>
     </div>
     <section class="history panel">
@@ -68,7 +69,8 @@
       <button class="view"><img alt=""></button>
       <div class="metadata"><time></time><span></span></div>
       <div class="actions">
-        <button class="duplicate"><i data-icon="copy"></i>复制</button>
+        <button class="duplicate" aria-label="复制原图" title="复制原图"><i data-icon="copy"></i>复制</button>
+        <button class="pin-record" data-pin title="固定到桌面" aria-label="固定到桌面"><i data-icon="pin"></i></button>
         <button class="download" aria-label="保存原图" title="保存原图"><i data-icon="download"></i></button>
         <button class="remove" aria-label="删除记录" title="删除记录"><i data-icon="trash"></i></button>
       </div>
@@ -90,6 +92,7 @@
       <div class="group">
         <button id="delete-record" class="remove" title="删除记录" aria-label="删除记录"><i data-icon="trash"></i></button>
         <button id="edit-record"><i data-icon="pen"></i>编辑</button>
+        <button id="pin-record" data-pin title="固定到桌面"><i data-icon="pin"></i>固定</button>
         <button id="save-record"><i data-icon="download"></i>保存</button>
         <button id="copy-record" class="primary"><i data-icon="copy"></i>复制原图</button>
       </div>
@@ -102,9 +105,19 @@
       <h3>悬浮在桌面上</h3><p>使用桌面版 Chrome 或 Edge 打开本页，点击「开启桌面悬浮窗」。可以最小化主窗口，请保持标签页打开。若浏览器或公司策略限制画中画，请用主页面的「直接截图」。</p>
       <h3>选择要截取的内容</h3><p>点击截图按钮，在浏览器中选择标签页、窗口或整个屏幕。共享全屏可能拍到悬浮窗，可先将它移到一旁。首次授权时浏览器可能切回共享窗口。可先在主页面开启连续截图并授权，再最小化。连续模式下，点击「停止共享」、关闭悬浮窗或使用浏览器的停止按钮都可结束会话。</p>
       <h3>框选、标注与导出</h3><p>在预览上拖动，松开后裁剪。切换到画笔可标注，撤销可恢复上一步。悬浮窗可直接复制或保存，也可点「编辑」返回主页面。</p>
+      <h3>将多张截图固定在桌面</h3><p>在画布点「固定到桌面」可保留当前裁剪与标注。在最近截图或悬浮窗点图钉可追加原图。多张图共用一个置顶窗口，最多 10 张。点击图片可放大或还原，鼠标移到图片上可复制或取消固定。点击「只看贴图」隐藏工具栏。主页面可最小化，刷新页面或关闭悬浮窗会解除全部固定。</p>
       <h3>本机记录</h3><p>点击缩略图查看原图，按左右方向键切换，按 Esc 关闭。点「编辑」会将原图载入工作台，替换当前编辑内容。悬浮窗中点「记录」可翻看、复制和保存。临时记录最多 10 张，刷新或关闭标签页时清除。开启本机保存后，后续截图和导入图会保留最近 10 张原图。关闭保存后，已有本机记录仍可查看或删除。浏览器或系统禁用屏幕捕获时，仍可导入图片。</p>
     </div>
   </dialog>
+  <template id="tile">
+    <article class="tile">
+      <button class="expand" aria-pressed="false"><img alt=""></button>
+      <div class="tile-actions">
+        <button class="copy-pin" title="复制贴图" aria-label="复制贴图"><i data-icon="copy"></i></button>
+        <button class="unpin" title="取消固定" aria-label="取消固定"><i data-icon="x"></i></button>
+      </div>
+    </article>
+  </template>
   <template id="mini">
     <div class="mini-row">
       <button class="primary" id="snap"><i data-icon="camera"></i><span>截图</span></button>
@@ -113,6 +126,7 @@
     </div>
     <div class="mini-row" id="result" hidden>
       <canvas id="thumb" width="92" height="52"></canvas>
+      <button id="quick-pin" aria-label="固定当前截图" title="固定当前截图"><i data-icon="pin"></i>固定</button>
       <button id="quick-copy"><i data-icon="copy"></i>复制</button>
       <button id="quick-save"><i data-icon="download"></i>保存</button>
     </div>
@@ -121,9 +135,18 @@
       <img id="mini-image" alt="历史截图">
       <button id="mini-next" aria-label="下一张"><i data-icon="right"></i></button>
       <button id="mini-copy"><i data-icon="copy"></i>复制</button>
+      <button id="mini-pin" aria-label="固定历史截图" title="固定历史截图"><i data-icon="pin"></i></button>
       <button id="mini-save" aria-label="保存原图" title="保存原图"><i data-icon="download"></i></button>
     </div>
     <div class="mini-footer"><div id="mini-status" role="status"></div><button id="records" aria-expanded="false"><i data-icon="clock"></i><span>记录</span></button></div>
+    <section id="board" hidden aria-label="桌面贴图">
+      <div class="board-bar">
+        <strong><i data-icon="pin"></i><span id="pin-count"></span></strong>
+        <span id="pin-status" role="status"></span>
+        <button id="toggle-tools" aria-pressed="false">只看贴图</button>
+      </div>
+      <div id="tiles"></div>
+    </section>
   </template>
 </body>
 </html>

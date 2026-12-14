@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>FloatShot · 悬浮截图</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="header"><div class="wrap nav">
+    <div class="brand"><span class="logo"><i></i></span>FloatShot</div>
+    <nav><button id="help" class="quiet"><i data-icon="help"></i>使用说明</button><a class="quiet" href="https://github.com/batype/floatshot" target="_blank" rel="noopener"><i data-icon="github"></i>GitHub</a></nav>
+  </div></header>
+  <main class="wrap">
+    <div class="heading"><h1>截图工作台</h1><span><i data-icon="shield"></i>图片仅在本机处理</span></div>
+    <div class="workspace">
+      <section class="panel preview" aria-label="截图预览">
+        <div class="panel-title"><h2><i data-icon="image"></i>截图预览</h2><button class="quiet" id="import"><i data-icon="upload"></i>导入图片</button><input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden></div>
+        <div class="stage" id="stage">
+          <div class="placeholder" id="empty">
+            <div class="art"><canvas width="828" height="510" id="art"></canvas><div class="frame"><b></b><b></b><b></b><b></b></div><div class="pointer"></div></div>
+            <strong>截图会显示在这里</strong>
+            <p>也可以拖入或粘贴一张图片</p>
+          </div>
+          <canvas id="canvas" hidden aria-label="图片编辑区"></canvas>
+        </div>
+        <div class="tools" id="tools" hidden>
+          <div class="group">
+            <button data-tool="crop" aria-pressed="true"><i data-icon="crop"></i>框选</button>
+            <button data-tool="draw" aria-pressed="false"><i data-icon="pen"></i>画笔</button>
+            <button id="undo"><i data-icon="undo"></i>撤销</button>
+          </div>
+          <div class="group">
+            <button id="copy"><i data-icon="copy"></i>复制</button>
+            <button id="save" class="primary"><i data-icon="download"></i>保存 PNG</button>
+          </div>
+        </div>
+        <div class="caption" id="caption" hidden><span id="size"></span><span id="hint"></span></div>
+      </section>
+      <section class="panel settings">
+        <h2>截图模式</h2>
+        <div class="choices">
+          <label><input type="radio" name="mode" value="single" checked><span><strong>普通截图</strong><small>每次选择共享内容，截完自动停止</small></span></label>
+          <label><input type="radio" name="mode" value="continuous"><span><strong>连续截图</strong><small>一次授权，多次截图，手动停止共享</small></span></label>
+        </div>
+        <button class="primary large" id="pip"><i data-icon="float"></i><span>开启桌面悬浮窗</span></button>
+        <button class="large outline" id="capture"><i data-icon="camera"></i><span>直接截图</span></button>
+        <button class="stop large" id="stop" hidden><i data-icon="stop"></i>停止共享</button>
+        <p class="status" role="status" id="status"></p>
+        <div class="tip"><i data-icon="info"></i><p id="tip">开启悬浮窗后，可将主页面最小化。在其他应用上方点击悬浮窗即可截图。</p></div>
+      </section>
+    </div>
+    <section class="history panel">
+      <div class="panel-title"><h2><i data-icon="clock"></i>最近截图</h2>
+        <div class="group"><button id="clear" hidden>清空</button><label class="switch"><input id="remember" type="checkbox" role="switch">保存在本机</label></div>
+      </div>
+      <div id="history"></div>
+      <p id="history-note">开启后，此浏览器会保留最近 10 张原图。</p>
+    </section>
+  </main>
+  <dialog id="guide">
+    <div class="panel-title"><h2>使用说明</h2><form method="dialog"><button aria-label="关闭说明"><i data-icon="x"></i></button></form></div>
+    <div class="body">
+      <h3>悬浮在桌面上</h3><p>使用桌面版 Chrome 或 Edge 打开本页，点击「开启桌面悬浮窗」。可以最小化主窗口，请保持标签页打开。若浏览器或公司策略限制画中画，请用主页面的「直接截图」。</p>
+      <h3>选择要截取的内容</h3><p>点击截图按钮，在浏览器中选择标签页、窗口或整个屏幕。共享全屏可能拍到悬浮窗，可先将它移到一旁。连续模式下，点击「停止共享」、关闭悬浮窗或使用浏览器的停止按钮都可结束会话。</p>
+      <h3>框选、标注与导出</h3><p>在预览上拖动，松开后裁剪。切换到画笔可标注，撤销可恢复上一步。悬浮窗可直接复制或保存，也可点「编辑」返回主页面。</p>
+      <h3>本机记录</h3><p>开启本机保存后，原始截图和导入图会留在当前浏览器的本站存储中。关闭保存会停止新增记录，点击「清空」可删除已保存的记录。浏览器或系统禁用屏幕捕获时，仍可导入图片。</p>
+    </div>
+  </dialog>
+  <template id="mini">
+    <div class="mini-row">
+      <button class="primary" id="snap"><i data-icon="camera"></i><span>截图</span></button>
+      <button class="stop" id="end" hidden>停止共享</button>
+      <button id="back"><i data-icon="pen"></i>编辑</button>
+    </div>
+    <div class="mini-row" id="result" hidden>
+      <canvas id="thumb" width="92" height="52"></canvas>
+      <button id="quick-copy"><i data-icon="copy"></i>复制</button>
+      <button id="quick-save"><i data-icon="download"></i>保存</button>
+    </div>
+    <div id="mini-status" role="status"></div>
+  </template>
+</body>
+</html>

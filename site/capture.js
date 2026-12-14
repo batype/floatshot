@@ -1,0 +1,96 @@
+// Keep the picker in the clicked window so it has focus and user activation.
+export class CaptureSession {
+  stream = null;
+  busy = false;
+  generation = 0;
+
+  constructor(onChange, onFrame, onError) {
+    this.onChange = onChange;
+    this.onFrame = onFrame;
+    this.onError = onError;
+  }
+
+  stop() {
+    this.generation++;
+    this.stream?.getTracks().forEach(track => track.stop());
+    this.stream = null;
+    this.busy = false;
+    this.onChange();
+  }
+
+  async shoot(source, continuous) {
+    if (this.busy) return;
+    const current = ++this.generation;
+    this.busy = true;
+    this.onChange();
+    try {
+      if (!this.stream) {
+        const stream = await source.navigator.mediaDevices.getDisplayMedia({
+          video: true, audio: false,
+        });
+        if (current !== this.generation || source.closed) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+        this.stream = stream;
+        const [track] = stream.getVideoTracks();
+        track.addEventListener('ended', () => {
+          if (this.stream === stream) this.stop();
+        }, { once: true });
+        this.onChange();
+      }
+      const [track] = this.stream.getVideoTracks();
+      if (track.readyState !== 'live' || !track.enabled) throw new Error('共享已结束，请重新截图。');
+      const image = await takeFrame(source, this.stream, track);
+      if (current === this.generation) this.onFrame(image);
+    } catch (error) {
+      if (current !== this.generation) return;
+      this.stop();
+      this.onError(error);
+    } finally {
+      if (current === this.generation) {
+        if (!continuous) this.stop();
+        else {
+          this.busy = false;
+          this.onChange();
+        }
+      }
+    }
+  }
+}
+
+async function takeFrame(source, stream, track) {
+  const video = source.document.createElement('video');
+  let bitmap, timer;
+  const timeout = new Promise((_, reject) => {
+    timer = source.setTimeout(() => reject(new Error('等待画面超时，请重新选择共享窗口。')), 10000);
+  });
+  try {
+    if (source.ImageCapture) {
+      try {
+        bitmap = await Promise.race([new source.ImageCapture(track).grabFrame(), timeout]);
+      } catch {
+        // Some display capture tracks only support video playback.
+      }
+    }
+    if (!bitmap) {
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      await Promise.race([video.play(), timeout]);
+      if (video.readyState < 2) {
+        await Promise.race([new Promise(resolve => video.addEventListener('loadeddata', resolve, { once: true })), timeout]);
+      }
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap?.width || video.videoWidth;
+    canvas.height = bitmap?.height || video.videoHeight;
+    if (!canvas.width || !canvas.height || track.muted) throw new Error('共享画面不可用，请重新选择。');
+    canvas.getContext('2d').drawImage(bitmap || video, 0, 0);
+    return canvas;
+  } finally {
+    source.clearTimeout(timer);
+    bitmap?.close();
+    video.srcObject = null;
+  }
+}

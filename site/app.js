@@ -1,0 +1,182 @@
+import { CaptureSession } from './capture.js';
+import { createEditor } from './editor.js';
+import { setupHistory } from './history.js';
+import { decorate, drawLandscape } from './art.js';
+
+const $ = id => document.getElementById(id);
+const mode = () => document.querySelector('[name="mode"]:checked').value;
+const canFloat = !!window.documentPictureInPicture?.requestWindow;
+const canCapture = !!navigator.mediaDevices?.getDisplayMedia;
+let floating = null;
+let message = '';
+let noticeTimer;
+const mini = id => floating?.document.getElementById(id);
+
+decorate(document);
+drawLandscape($('art'));
+const editor = createEditor(update);
+const history = setupHistory(image => {
+  editor.load(image);
+  notice('已打开本机记录。');
+}, notice);
+
+function receive(image) {
+  editor.load(image);
+  history.add(image);
+  notice('截图已就绪。');
+}
+
+const session = new CaptureSession(update, receive, error => {
+  const messages = {
+    NotAllowedError: '已取消或未获共享权限。请检查浏览器和系统权限。',
+    InvalidStateError: '请回到主页面点击「直接截图」，再使用连续模式。',
+    NotReadableError: '系统无法读取此画面，请检查录屏权限或改选窗口。',
+    NotFoundError: '没有可用的共享画面。',
+    AbortError: '共享已取消。',
+    TypeError: '当前窗口无法发起共享，请回到主页面直接截图。',
+  };
+  notice(messages[error.name] || error.message || '截图失败，请重试。');
+});
+
+function notice(text) {
+  clearTimeout(noticeTimer);
+  message = text;
+  update();
+  noticeTimer = setTimeout(() => { message = ''; update(); }, 6500);
+}
+
+function update() {
+  const live = !!session.stream;
+  const busy = session.busy;
+  const continuous = mode() === 'continuous';
+  const label = busy ? (live ? '正在截图…' : '请选择共享内容…') : live ? '再次截图' : '直接截图';
+  $('capture').disabled = !canCapture || busy;
+  $('capture').querySelector('span').textContent = label;
+  $('pip').disabled = !canFloat || !canCapture || busy;
+  $('pip').querySelector('span').textContent = floating ? '关闭桌面悬浮窗' : '开启桌面悬浮窗';
+  $('stop').hidden = !live;
+  document.querySelectorAll('[name="mode"]').forEach(input => { input.disabled = busy; });
+  $('status').textContent = message || (live && continuous ? '正在共享画面，点击截图才会保存一帧。' : '');
+  if (!floating) return;
+  mini('snap').querySelector('span').textContent = busy ? '请稍候…' : '截图';
+  mini('snap').disabled = busy;
+  mini('end').hidden = !live;
+  mini('result').hidden = !editor.ready;
+  mini('mini-status').textContent = message || (live ? '连续截图 · 正在共享' : continuous ? '连续截图 · 尚未共享' : '普通截图 · 截完自动停止');
+  if (editor.ready) {
+    const thumb = mini('thumb');
+    const scale = Math.min(thumb.width / editor.image.width, thumb.height / editor.image.height);
+    const w = editor.image.width * scale;
+    const h = editor.image.height * scale;
+    const ctx = thumb.getContext('2d');
+    ctx.clearRect(0, 0, thumb.width, thumb.height);
+    ctx.drawImage(editor.image, (thumb.width - w) / 2, (thumb.height - h) / 2, w, h);
+  }
+}
+
+function shoot(source) {
+  message = '';
+  session.shoot(source, mode() === 'continuous');
+}
+
+function png() {
+  return new Promise((resolve, reject) => {
+    editor.image.toBlob(blob => blob ? resolve(blob) : reject(new Error('无法编码图片。')), 'image/png');
+  });
+}
+
+async function copy(source) {
+  try {
+    const item = new source.ClipboardItem({ 'image/png': png() });
+    await source.navigator.clipboard.write([item]);
+    notice('图片已复制。');
+  } catch { notice('无法写入剪贴板，请使用保存 PNG。'); }
+}
+
+async function save(source) {
+  try {
+    const link = source.document.createElement('a');
+    link.download = 'FloatShot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.png';
+    link.href = URL.createObjectURL(await png());
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  } catch { notice('保存失败，请回到主页面重试。'); }
+}
+
+$('pip').onclick = async () => {
+  if (floating) return floating.close();
+  try {
+    const win = await window.documentPictureInPicture.requestWindow({ width: 340, height: 156 });
+    const doc = win.document;
+    doc.title = 'FloatShot';
+    doc.documentElement.lang = 'zh-CN';
+    const sheet = doc.createElement('link');
+    sheet.rel = 'stylesheet';
+    sheet.href = new URL('./style.css', location.href).href;
+    doc.head.append(sheet);
+    doc.body.className = 'mini';
+    doc.body.append(doc.importNode($('mini').content, true));
+    decorate(doc);
+    floating = win;
+    win.addEventListener('pagehide', () => {
+      if (floating !== win) return;
+      floating = null;
+      session.stop();
+      notice('悬浮窗已关闭。');
+    }, { once: true });
+    mini('snap').onclick = () => shoot(win);
+    mini('end').onclick = stop;
+    mini('back').onclick = () => window.focus();
+    mini('quick-copy').onclick = () => copy(win);
+    mini('quick-save').onclick = () => save(win);
+    message = '';
+    update();
+  } catch {
+    notice('当前浏览器无法打开悬浮窗，请直接截图。');
+  }
+};
+function stop() {
+  session.stop();
+  notice('已停止共享。');
+}
+$('capture').onclick = () => shoot(window);
+$('stop').onclick = stop;
+$('copy').onclick = () => copy(window);
+$('save').onclick = () => save(window);
+$('help').onclick = () => $('guide').showModal();
+document.querySelectorAll('[name="mode"]').forEach(input => {
+  input.onchange = () => {
+    message = '';
+    session.stop();
+  };
+});
+window.addEventListener('pagehide', () => session.stop());
+
+async function importImage(file) {
+  if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) return notice('请选择 PNG、JPEG 或 WebP 图片。');
+  try {
+    const bitmap = await createImageBitmap(file);
+    try {
+      if (bitmap.width * bitmap.height > 35000000) return notice('图片过大，请选择小于 3500 万像素的图片。');
+      editor.load(bitmap);
+      history.add(editor.image);
+      notice('图片已导入。');
+    } finally { bitmap.close(); }
+  } catch { notice('无法读取图片，请换一张重试。'); }
+}
+$('import').onclick = () => $('file').click();
+$('file').onchange = event => {
+  importImage(event.target.files[0]);
+  event.target.value = '';
+};
+window.addEventListener('paste', event => {
+  if (event.clipboardData.files.length) importImage(event.clipboardData.files[0]);
+});
+window.addEventListener('dragover', event => event.preventDefault());
+window.addEventListener('drop', event => {
+  event.preventDefault();
+  importImage(event.dataTransfer.files[0]);
+});
+if (!canCapture) $('tip').textContent = '此环境无法发起屏幕共享。请用桌面浏览器打开 HTTPS 页面，或导入图片。';
+else if (!canFloat) $('tip').textContent = '此浏览器未提供桌面悬浮窗。可直接截图，或改用支持画中画的桌面版 Chrome 或 Edge。';
+update();

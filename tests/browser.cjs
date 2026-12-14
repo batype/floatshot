@@ -81,15 +81,25 @@ async function test() {
     await main.click('#capture');
     await main.waitForFunction(() => !document.querySelector('#stop').hidden && !document.querySelector('#capture').disabled);
     await source.evaluate(() => document.body.style.background = 'rgb(215,100,30)');
+    await client.send('Browser.setWindowBounds', {windowId, bounds: {windowState: 'minimized'}});
     await floating.bringToFront();
+    for (let attempt = 0; attempt < 30; attempt++) {
+      if ((await client.send('Browser.getWindowBounds', {windowId})).bounds.windowState === 'minimized') break;
+      await delay(100);
+    }
+    assert.equal((await client.send('Browser.getWindowBounds', {windowId})).bounds.windowState, 'minimized');
     await floating.click('#snap');
-    await main.waitForFunction(() => {
-      const canvas = document.querySelector('#canvas');
+    await floating.waitForFunction(() => {
+      const canvas = document.querySelector('#thumb');
       return canvas.getContext('2d').getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[0] > 195;
     });
+    const repeated = await client.send('Browser.getWindowBounds', {windowId});
+    console.log('Main window after continuous shot:', repeated.bounds.windowState);
+    assert.equal(repeated.bounds.windowState, 'minimized');
     await floating.click('#end');
     assert.equal(await main.locator('#stop').isVisible(), false);
     console.log('Continuous mode updated pixels, stop synchronized');
+    await client.send('Browser.setWindowBounds', {windowId, bounds: {windowState: 'normal'}});
     await main.bringToFront();
     const bounds = await main.locator('#canvas').boundingBox();
     const before = await main.locator('#size').textContent();

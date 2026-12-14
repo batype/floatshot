@@ -25,9 +25,17 @@ export class CaptureSession {
     this.onChange();
     try {
       if (!this.stream) {
-        const stream = await source.navigator.mediaDevices.getDisplayMedia({
-          video: true, audio: false,
-        });
+        const options = { video: true, audio: false };
+        if (source.CaptureController?.prototype.setFocusBehavior) {
+          try {
+            const controller = new source.CaptureController();
+            controller.setFocusBehavior('no-focus-change');
+            options.controller = controller;
+          } catch {
+            // Browsers with older focus options can still display the native chooser.
+          }
+        }
+        const stream = await source.navigator.mediaDevices.getDisplayMedia(options);
         if (current !== this.generation || source.closed) {
           stream.getTracks().forEach(track => track.stop());
           return;

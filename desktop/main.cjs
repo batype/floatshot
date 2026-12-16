@@ -13,6 +13,8 @@ const repository = 'https://github.com/batype/floatshot';
 const web = 'https://batype.github.io/floatshot/';
 let main, floating, picker, overlay, displayId;
 let intent;
+let captureIssue = '';
+const screenAccess = () => mac ? systemPreferences.getMediaAccessStatus('screen') : 'granted';
 const detached = new Set();
 let concealed = [];
 let restoreTimer;
@@ -47,7 +49,13 @@ function register(name, fn) {
 }
 
 function registerActions() {
-  if (mac) register('screen-settings', screenSettings);
+  if (mac) {
+    register('screen-settings', screenSettings);
+    register('screen-access', () => ({
+      state: screenAccess(), version: app.getVersion(), issue: captureIssue,
+    }));
+    register('reveal-app', () => shell.showItemInFolder(path.resolve(process.execPath, '../../..')));
+  }
   register('workspace', () => {
     if (main.isMinimized()) main.restore();
     main.show();
@@ -55,6 +63,7 @@ function registerActions() {
   });
   register('capture-target', (manual, previous) => {
     // Resolve before any window is hidden or the user moves the pointer.
+    captureIssue = '';
     const target = manual ? 'manual' : currentDisplay(screen);
     intent = target === previous ? null : { target, time: Date.now() };
     if (!manual) displayId = target;
@@ -159,13 +168,19 @@ function chooseSource(request, callback) {
   intent = null;
   if (!plan || Date.now() - plan.time > 5000) return callback(null);
   if (plan.target !== 'manual') {
-    // Skip window enumeration and thumbnails on the default path.
-    desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+    // On a user's first click macOS can list displays without asking for pixels.
+    // Request a minimal preview so the OS can present its normal permission flow.
+    const size = screenAccess() === 'granted' ? 0 : 2;
+    desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: size, height: size } })
       .then(sources => findSource(plan.target, screen.getAllDisplays(), sources))
       .then(choice => {
-        const allowed = !mac || systemPreferences.getMediaAccessStatus('screen') === 'granted';
+        if (!choice) captureIssue = 'no-display';
+        const allowed = screenAccess() === 'granted';
         callback(allowed && choice && trusted(request.frame) ? { video: choice } : null);
-      }, () => callback(null));
+      }, () => {
+        captureIssue = 'unavailable';
+        callback(null);
+      });
     return;
   }
   const win = picker = new BrowserWindow({
@@ -185,6 +200,7 @@ function chooseSource(request, callback) {
     if (event.senderFrame !== win.webContents.mainFrame) return;
     if (mac && id === 'settings') screenSettings().catch(() => {});
     choice = sources.find(item => item.id === id);
+    if (!choice) captureIssue = 'cancel';
     win.close();
   }
   ipcMain.on('select-source', select);

@@ -315,3 +315,8 @@ h3 { font-size: 15px; margin: 14px 0 5px; }
 .single-pin img { width: 100vw; height: 100dvh; object-fit: contain; display: block; }
 .single-pin button { position: fixed; top: 6px; right: 6px; background: white; color: var(--green); box-shadow: 0 1px 6px #0003; }
 .single-pin:not(:hover) button:not(:focus) { opacity: 0; }
+
+.screen-access { margin-top: 14px; padding: 14px; background: #fff7e8; color: #634016; border: 1px solid #f1d7a9; border-radius: 12px; }
+.screen-access p { margin: 6px 0 10px; font-size: 13px; line-height: 1.7; }
+.screen-access .group { gap: 4px; flex-wrap: wrap; }
+.screen-access button { padding: 7px; font-size: 12px; }

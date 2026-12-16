@@ -14,6 +14,7 @@ let board;
 let opening;
 let message = '';
 let noticeTimer;
+let checkScreenAccess;
 const mini = id => floating?.document.getElementById(id);
 
 if (desktop) {
@@ -37,7 +38,34 @@ if (desktop) {
     permission.textContent = '录屏权限';
     permission.onclick = () => desktop.settings();
     document.querySelector('nav').prepend(permission);
-    $('tip').textContent = '首次截图请允许 FloatShot 录屏。默认截取鼠标所在屏幕，点「指定来源」可改选其他屏幕或窗口。';
+    const warning = document.createElement('section');
+    warning.className = 'screen-access';
+    warning.hidden = true;
+    warning.innerHTML = '<strong></strong><p></p><div class="group"><button class="primary">打开系统设置</button><button>在访达中显示</button><button>重新检测</button></div>';
+    $('status').after(warning);
+    const [settings, reveal, retry] = warning.querySelectorAll('button');
+    settings.onclick = permission.onclick;
+    reveal.onclick = () => desktop.reveal();
+    retry.onclick = () => checkScreenAccess().then(({state}) => {
+      notice(state === 'granted' ? '已获录屏权限，可以截图。' : '当前版本尚未获授权。若已开启，请退出并重新打开。');
+    });
+    checkScreenAccess = async () => {
+      const result = await desktop.access();
+      const { state, version } = result;
+      const allowed = state === 'granted';
+      const restricted = state === 'restricted';
+      const label = allowed ? '已允许' : restricted ? '受限' : '待授权';
+      document.title = 'FloatShot · Mac 桌面版 ' + version;
+      permission.textContent = '录屏权限 · ' + label;
+      warning.hidden = allowed;
+      warning.querySelector('strong').textContent = 'FloatShot ' + version + (restricted ? ' 的录屏权限受限' : ' 需要录屏权限');
+      warning.querySelector('p').textContent = restricted
+        ? '系统限制了屏幕录制。请联系管理员，或导入已有图片。'
+        : '在「隐私与安全 → 录屏与系统录音」中允许当前应用。若已开启仍无法截图，请用下方按钮找到当前版本，在系统设置中重新添加它，然后按 ⌘Q 退出并重开。';
+      return result;
+    };
+    window.addEventListener('focus', checkScreenAccess);
+    checkScreenAccess();
   }
   guide.querySelector('h3').nextElementSibling.textContent = '点击「开启桌面悬浮窗」后可以最小化工作台。在悬浮窗中点击「编辑」返回工作台。关闭工作台会结束会话并关闭贴图。';
   guide.querySelectorAll('h3')[1].nextElementSibling.textContent = '点击截图或框选时，直接截取鼠标所在的显示器。「指定来源」可单独选择其他显示器或应用窗口。截取显示器时，工作台和悬浮窗会临时隐藏。需要浏览器单个标签页时，点「浏览器标签页」打开网页版，截图后复制并按 ' + pasteKey + ' 粘贴回桌面版。两端的本机记录独立保存。';
@@ -64,7 +92,14 @@ function receive(image) {
   notice('截图已就绪。');
 }
 
-const session = new CaptureSession(update, receive, error => {
+const session = new CaptureSession(update, receive, async error => {
+  if (checkScreenAccess) {
+    const {state, issue} = await checkScreenAccess();
+    if (issue === 'cancel') return notice('已取消选取。');
+    if (state !== 'granted') return notice('当前版本未获录屏权限。请到工作台查看授权步骤。');
+    if (issue === 'no-display') return notice('无法匹配当前屏幕，请点「指定来源」选择显示器。');
+    if (issue === 'unavailable') return notice('系统未能提供屏幕列表，请重试或重新启动 FloatShot。');
+  }
   const messages = {
     NotAllowedError: desktop ? '未能截取画面。可点「指定来源」重试。' + (desktop.mac ? '请检查「录屏权限」。' : '') : '已取消或未获共享权限。请检查浏览器和系统权限。',
     InvalidStateError: '请回到主页面点击「直接截图」，再使用连续模式。',

@@ -116,15 +116,30 @@ async function test() {
     if (mac) {
       await page.getByRole('button',{name:'录屏权限'}).waitFor();
       // Exercise the real media request and cancellation without reading any Mac pixels.
-      await app.evaluate(({desktopCapturer}) => {
+      await app.evaluate(({desktopCapturer,systemPreferences}) => {
+        // Denied access must remain visible even after the failure toast expires.
+        const read = systemPreferences.getMediaAccessStatus;
+        systemPreferences.getMediaAccessStatus = () => 'denied';
+        globalThis.restorePermissionReader = () => { systemPreferences.getMediaAccessStatus = read; };
         desktopCapturer.getSources = async options => {
           globalThis.sourceTypes = options.types;
+          globalThis.previewSize = options.thumbnailSize.width;
           return [];
         };
       });
       await page.click('#capture');
       await page.locator('#capture:enabled').waitFor();
       assert.deepEqual(await app.evaluate(()=>globalThis.sourceTypes),['screen']);
+      assert.equal(await app.evaluate(()=>globalThis.previewSize),2);
+      await page.locator('.screen-access').waitFor();
+      await page.locator('#status').filter({hasText:'未获录屏权限'}).waitFor();
+      assert.equal(await page.locator('#history img').count(),1);
+      assert.equal(await page.locator('.screen-access button').count(),3);
+      await app.evaluate(()=>globalThis.restorePermissionReader());
+      await page.getByText('重新检测', {exact:true}).click();
+      const realStatus = await app.evaluate(({systemPreferences})=>systemPreferences.getMediaAccessStatus('screen'));
+      assert.equal(await page.locator('.screen-access').isVisible(),realStatus !== 'granted');
+      console.log('Permission denial, persistent recovery UI, state recheck and unchanged history passed');
       const selecting = next();
       await page.click('#switch');
       const picker = await selecting;

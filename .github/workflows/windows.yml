@@ -24,11 +24,13 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - run: npm run dist -- --publish never
+      - run: npm run dist -- --dir --publish never
       - name: Test the packaged Windows executable
         run: npm test
         env:
           FLOATSHOT_PACKAGED: '1'
+      - name: Create installer and ZIP from the tested app
+        run: npm run dist -- --prepackaged dist/win-unpacked --publish never
       - name: Compute checksums
         run: |
           Get-ChildItem dist/FloatShot-*.exe,dist/FloatShot-*.zip | ForEach-Object {

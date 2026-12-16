@@ -47,7 +47,11 @@ async function test() {
     await page.locator('#history img').first().waitFor();
     await page.click('#copy');
     await page.locator('#status').filter({hasText:'已复制'}).waitFor();
-    assert.deepEqual(await app.evaluate(({clipboard}) => clipboard.readImage().getSize()), {width:400,height:200});
+    assert.deepEqual(await app.evaluate(async ({clipboard,nativeImage}) => {
+      const [item] = await clipboard.read();
+      const png = await item.getType('image/png');
+      return nativeImage.createFromBuffer(Buffer.from(await png.arrayBuffer())).getSize();
+    }), {width:400,height:200});
     await page.click('#save');
     await page.locator('#status').filter({hasText:'已保存'}).waitFor();
     assert.equal((await fs.readFile(savePath)).readUInt32BE(16),400);
@@ -75,6 +79,15 @@ async function test() {
     const nativePanel = await app.browserWindow(panel);
     assert(await nativePanel.evaluate(w => w.isAlwaysOnTop()));
     await panel.click('#toggle-tools');
+    await panel.locator('.tile').first().hover();
+    const popping = next();
+    await panel.locator('.pop-pin').first().click();
+    const single = await popping;
+    await single.locator('img').waitFor();
+    assert.equal(await single.locator('img').evaluate(async i=>{await i.decode();return i.naturalWidth}),400);
+    assert(await (await app.browserWindow(single)).evaluate(w => w.isAlwaysOnTop()));
+    await single.keyboard.press('Escape');
+    await panel.bringToFront();
     await panel.locator('.tile').first().hover();
     await panel.locator('.copy-pin').first().click();
     await panel.locator('#pin-status').filter({hasText:'已复制'}).waitFor();

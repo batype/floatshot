@@ -311,3 +311,7 @@ h3 { font-size: 15px; margin: 14px 0 5px; }
 .desktop-region .region-info { min-width: 150px; }
 .desktop-region .region-bar button { pointer-events: auto; }
 .desktop-region:has(.selection:not([hidden])) .region-bar button { display: none; }
+.single-pin { margin: 0; background: #10201e; }
+.single-pin img { width: 100vw; height: 100dvh; object-fit: contain; display: block; }
+.single-pin button { position: fixed; top: 6px; right: 6px; background: white; color: var(--green); box-shadow: 0 1px 6px #0003; }
+.single-pin:not(:hover) button:not(:focus) { opacity: 0; }

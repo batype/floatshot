@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, screen, session, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -9,6 +9,7 @@ const preferences = { sandbox: true, nodeIntegration: false, contextIsolation: t
 const repository = 'https://github.com/batype/floatshot';
 const web = 'https://batype.github.io/floatshot/';
 let main, floating, picker, overlay, displayId;
+const detached = new Set();
 let concealed = [];
 let restoreTimer;
 
@@ -50,7 +51,7 @@ function registerActions() {
   register('prepare-frame', async () => {
     if (!displayId) return;
     restore();
-    concealed = [main, floating].filter(w => w && !w.isDestroyed() && w.isVisible() && !w.isMinimized());
+    concealed = [main, floating, ...detached].filter(w => w && !w.isDestroyed() && w.isVisible() && !w.isMinimized());
     restoreTimer = setTimeout(restore, 12000);
     for (const win of concealed) win.hide();
     await delay(160);
@@ -65,9 +66,8 @@ function registerActions() {
   });
   register('cancel-picker', () => picker?.close());
   register('copy-png', data => {
-    const image = nativeImage.createFromBuffer(png(data));
-    if (image.isEmpty()) throw new Error('Invalid image');
-    clipboard.writeImage(image);
+    const image = new Blob([png(data)], { type: 'image/png' });
+    return clipboard.write([new ClipboardItem({ 'image/png': image })]);
   });
   register('save-png', async data => {
     const bytes = png(data);
@@ -100,6 +100,11 @@ function handleWindows() {
         ...options, title: 'FloatShot', minWidth: 340, minHeight: 205, useContentSize: true,
       }};
     }
+    if (/^floatshot-pin-\d+$/.test(frameName) && detached.size < 10) {
+      return { action: 'allow', overrideBrowserWindowOptions: {
+        ...options, title: 'FloatShot · 贴图', minWidth: 170, minHeight: 110, useContentSize: true,
+      }};
+    }
     const display = monitor();
     if (frameName === 'floatshot-region' && !overlay && display) {
       return { action: 'allow', overrideBrowserWindowOptions: {
@@ -114,6 +119,9 @@ function handleWindows() {
     if (frameName === 'floatshot-panel') {
       floating = win;
       win.on('closed', () => { floating = null; });
+    } else if (frameName.startsWith('floatshot-pin-')) {
+      detached.add(win);
+      win.on('closed', () => detached.delete(win));
     } else {
       overlay = win;
       win.on('closed', () => { overlay = null; });

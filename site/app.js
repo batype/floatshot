@@ -31,6 +31,7 @@ if (desktop) {
   const guide = $('guide').querySelector('.body');
   guide.querySelector('h3').nextElementSibling.textContent = '点击「开启桌面悬浮窗」后可以最小化工作台。在悬浮窗中点击「编辑」返回工作台。关闭工作台会结束会话并关闭贴图。';
   guide.querySelectorAll('h3')[1].nextElementSibling.textContent = '选择一块显示器或单个应用窗口。截取显示器时，工作台和悬浮窗会临时隐藏。需要浏览器单个标签页时，点「浏览器标签页」打开网页版，截图后复制并按 Ctrl + V 粘贴回桌面版。两端的本机记录独立保存。';
+  guide.querySelectorAll('h3')[4].nextElementSibling.textContent += '点击贴图上的「独立置顶」可单独拖放这张图。按 Esc 关闭独立窗口，原图仍保留在贴图面板中。';
   guide.querySelectorAll('h3')[2].nextElementSibling.textContent = '选择显示器后，在桌面定格画面上直接框选，松开鼠标截图，按 Esc 取消。选择应用窗口或系统无法定位显示器时，在预览内框选。只有选区进入历史记录。';
 }
 decorate(document);

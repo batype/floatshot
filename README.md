@@ -1,6 +1,12 @@
 # FloatShot · 悬浮截图
 
-[打开截图工作台](https://batype.github.io/floatshot/)
+[网页版截图工作台](https://batype.github.io/floatshot/) · [Windows 版使用与构建说明](desktop/README.md)
+
+## Windows 桌面版
+
+面向 Windows 10/11 x64，提供当前用户安装程序和免安装 ZIP。桌面版支持选择显示器、直接在定格桌面框选、截取应用窗口、连续截取同一选区，以及编辑、置顶、复制、保存和管理历史。通过[Windows 构建任务](https://github.com/batype/floatshot/actions/workflows/windows.yml)获取已通过测试的安装包与校验值。尚未进行代码签名。
+
+## 网页版
 
 建议在桌面版 Chrome 或 Edge 中打开。选择普通或连续模式，点击「开启桌面悬浮窗」，然后最小化主窗口，保持标签页打开。在悬浮窗点击「截图」，选择要共享的标签页、窗口或屏幕。截取整个屏幕时，悬浮窗也可能出现在画面中。
 

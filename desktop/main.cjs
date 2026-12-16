@@ -60,6 +60,11 @@ function registerActions() {
   register('has-monitor', () => !!monitor());
   register('show-overlay', () => {
     if (overlay && !overlay.isDestroyed()) {
+      // A maximized window is limited to the work area above the taskbar.
+      // Enter native fullscreen on the chosen display before accepting a drag.
+      const display = monitor();
+      if (display) overlay.setBounds(display.bounds);
+      overlay.setFullScreen(true);
       overlay.show();
       overlay.focus();
     }
@@ -108,8 +113,8 @@ function handleWindows() {
     const display = monitor();
     if (frameName === 'floatshot-region' && !overlay && display) {
       return { action: 'allow', overrideBrowserWindowOptions: {
-        ...options, ...display.bounds, frame: false, skipTaskbar: true, resizable: false,
-        movable: false, hasShadow: false, show: false, backgroundColor: '#10201e',
+        ...options, ...display.bounds, frame: false, skipTaskbar: true, resizable: true,
+        fullscreenable: true, hasShadow: false, show: false, backgroundColor: '#10201e',
       }};
     }
     return { action: 'deny' };

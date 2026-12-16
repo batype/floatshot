@@ -119,8 +119,11 @@ async function test() {
     const overlay = await covering;
     const preview = overlay.locator('.region-frame canvas');
     await preview.waitFor();
-    const bounds = await preview.boundingBox();
     const display = await app.evaluate(({screen})=>screen.getPrimaryDisplay().bounds);
+    const windowInfo = await app.browserWindow(overlay);
+    console.log('Native overlay',await windowInfo.evaluate(w=>[w.isFullScreen(),w.getBounds()]));
+    await overlay.waitForFunction(({width,height})=>innerWidth===width && innerHeight===height,display);
+    const bounds = await preview.boundingBox();
     console.log('Monitor and overlay dimensions', display, bounds);
     assert.ok(Math.abs(display.width-bounds.width)<3 && Math.abs(display.height-bounds.height)<3);
     await overlay.mouse.move(35,90);
@@ -139,6 +142,7 @@ async function test() {
     await panel.click('#mini-region');
     const second = await again;
     await second.locator('.region-frame canvas').waitFor();
+    await second.waitForFunction(()=>document.hasFocus());
     await dismiss(second);
     await panel.locator('#snap:enabled').waitFor();
     await panel.click('#end');

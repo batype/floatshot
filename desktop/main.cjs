@@ -154,18 +154,18 @@ function handleWindows() {
 }
 
 function chooseSource(request, callback) {
-  if (picker || !trusted(request.frame) || !request.videoRequested || request.audioRequested) return callback({});
+  if (picker || !trusted(request.frame) || !request.videoRequested || request.audioRequested) return callback(null);
   const plan = intent;
   intent = null;
-  if (!plan || Date.now() - plan.time > 5000) return callback({});
+  if (!plan || Date.now() - plan.time > 5000) return callback(null);
   if (plan.target !== 'manual') {
     // Skip window enumeration and thumbnails on the default path.
     desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
       .then(sources => findSource(plan.target, screen.getAllDisplays(), sources))
       .then(choice => {
         const allowed = !mac || systemPreferences.getMediaAccessStatus('screen') === 'granted';
-        callback(allowed && choice && trusted(request.frame) ? { video: choice } : {});
-      }, () => callback({}));
+        callback(allowed && choice && trusted(request.frame) ? { video: choice } : null);
+      }, () => callback(null));
     return;
   }
   const win = picker = new BrowserWindow({
@@ -195,7 +195,7 @@ function chooseSource(request, callback) {
     if (!displayId && choice?.id.startsWith('screen:') && screen.getAllDisplays().length === 1) {
       displayId = String(screen.getPrimaryDisplay().id);
     }
-    callback(choice && trusted(request.frame) ? { video: choice } : {});
+    callback(choice && trusted(request.frame) ? { video: choice } : null);
   });
   win.loadFile(path.join(__dirname, 'picker.html')).then(async () => {
     const all = await desktopCapturer.getSources({ types: ['screen','window'], thumbnailSize: {width: 320, height: 190} });

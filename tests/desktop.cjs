@@ -7,6 +7,8 @@ const load = require('node:module').createRequire(path.join(__dirname, '../deskt
 const { _electron: electron } = load('playwright');
 
 async function test() {
+  const deadline = setTimeout(() => { console.error('Desktop test timed out'); process.exit(1); }, 75000);
+  deadline.unref();
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'floatshot-tests-'));
   const root = path.join(__dirname, '../desktop');
   const packed = process.env.FLOATSHOT_PACKAGED;
@@ -113,6 +115,24 @@ async function test() {
     console.log('Native always-on-top, two pins, copy, removal and focus mode passed');
     if (mac) {
       await page.getByRole('button',{name:'录屏权限'}).waitFor();
+      // Exercise the real media request and cancellation without reading any Mac pixels.
+      await app.evaluate(({desktopCapturer}) => {
+        desktopCapturer.getSources = async options => {
+          globalThis.sourceTypes = options.types;
+          return [];
+        };
+      });
+      await page.click('#capture');
+      await page.locator('#capture:enabled').waitFor();
+      assert.deepEqual(await app.evaluate(()=>globalThis.sourceTypes),['screen']);
+      const selecting = next();
+      await page.click('#switch');
+      const picker = await selecting;
+      await picker.locator('#loading').filter({hasNotText:'正在读取'}).waitFor();
+      await picker.click('#cancel');
+      await page.locator('#capture:enabled').waitFor();
+      assert.deepEqual(await app.evaluate(()=>globalThis.sourceTypes),['screen','window']);
+      console.log('Automatic display-only path and explicit picker cancellation passed');
       await page.check('[value=continuous]');
       await page.evaluate(() => {
         // Generate an isolated test source. No macOS screen recording is requested.
@@ -177,6 +197,7 @@ async function test() {
     await overlay.mouse.move(235,210,{steps:5});
     await overlay.mouse.up();
     await panel.locator('#mini-whole').waitFor();
+    console.log('Region selected');
     assert(await main.evaluate(w => w.isMinimized()));
     await page.locator('#history img').nth(1).waitFor({state:'attached'});
     const shot = await canvas.evaluate(c=>[c.width,c.height]);
@@ -189,20 +210,24 @@ async function test() {
     const second = await again;
     await second.locator('.region-frame canvas').waitFor();
     await second.waitForFunction(()=>document.hasFocus());
+    console.log('Dismissing repeated region');
     await dismiss(second);
     await panel.locator('#snap:enabled').waitFor();
     await panel.click('#end');
     await panel.click('#back');
     await page.waitForFunction(()=>document.visibilityState==='visible');
     assert.equal(await page.locator('#history img').count(),3);
+    console.log('Repeat and cancel completed');
     await page.check('[value=single]');
     await page.click('#capture');
     await page.locator('#history img').nth(3).waitFor();
     assert.deepEqual(await canvas.evaluate(c => [c.width,c.height]), [display.width,display.height]);
+    console.log('Direct full screen completed');
     const choose = next();
     await page.click('#switch');
     const picker = await choose;
     await picker.locator('#monitors button').first().waitFor();
+    console.log('Manual picker opened');
     await picker.click('#cancel');
     await page.locator('#capture:enabled').waitFor();
     assert.equal(await page.locator('#history img').count(),4);

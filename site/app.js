@@ -20,7 +20,8 @@ if (desktop) {
   const pasteKey = desktop.mac ? '⌘ V' : 'Ctrl + V';
   document.title = desktop.mac ? 'FloatShot · Mac 桌面版' : 'FloatShot · Windows 桌面版';
   document.querySelector('h1').textContent = '桌面截图工作台';
-  $('tip').textContent = '点「框选截图」后选择显示器，直接在桌面拖动框选。连续截图可以沿用选区。';
+  document.querySelector('[value="single"]').closest('label').querySelector('small').textContent = '直接截取鼠标所在屏幕，截完自动停止';
+  $('tip').textContent = '截图和框选默认跟随鼠标所在屏幕。需要其他显示器或应用窗口时，点「指定来源」。';
   const tabs = document.createElement('a');
   tabs.href = 'https://batype.github.io/floatshot/';
   tabs.target = '_blank';
@@ -36,12 +37,13 @@ if (desktop) {
     permission.textContent = '录屏权限';
     permission.onclick = () => desktop.settings();
     document.querySelector('nav').prepend(permission);
-    $('tip').textContent = '首次截图请允许 FloatShot 录屏。选定显示器后可直接在桌面框选，连续截图可沿用同一选区。';
+    $('tip').textContent = '首次截图请允许 FloatShot 录屏。默认截取鼠标所在屏幕，点「指定来源」可改选其他屏幕或窗口。';
   }
   guide.querySelector('h3').nextElementSibling.textContent = '点击「开启桌面悬浮窗」后可以最小化工作台。在悬浮窗中点击「编辑」返回工作台。关闭工作台会结束会话并关闭贴图。';
-  guide.querySelectorAll('h3')[1].nextElementSibling.textContent = '选择一块显示器或单个应用窗口。截取显示器时，工作台和悬浮窗会临时隐藏。需要浏览器单个标签页时，点「浏览器标签页」打开网页版，截图后复制并按 ' + pasteKey + ' 粘贴回桌面版。两端的本机记录独立保存。';
+  guide.querySelectorAll('h3')[1].nextElementSibling.textContent = '点击截图或框选时，直接截取鼠标所在的显示器。「指定来源」可单独选择其他显示器或应用窗口。截取显示器时，工作台和悬浮窗会临时隐藏。需要浏览器单个标签页时，点「浏览器标签页」打开网页版，截图后复制并按 ' + pasteKey + ' 粘贴回桌面版。两端的本机记录独立保存。';
+  guide.querySelectorAll('h3')[2].nextElementSibling.nextElementSibling.textContent = '连续模式下，点「截取选区」可重复截取同一位置。把悬浮窗拖到另一块屏幕后再截图，会跟随到新屏幕并提示重新框选。手动指定的来源保持到停止共享或再次指定。';
   guide.querySelectorAll('h3')[4].nextElementSibling.textContent += '点击贴图上的「独立置顶」可单独拖放这张图。按 Esc 关闭独立窗口，原图仍保留在贴图面板中。';
-  guide.querySelectorAll('h3')[2].nextElementSibling.textContent = '选择显示器后，在桌面定格画面上直接框选，松开鼠标截图，按 Esc 取消。选择应用窗口或系统无法定位显示器时，在预览内框选。只有选区进入历史记录。';
+  guide.querySelectorAll('h3')[2].nextElementSibling.textContent = '点「框选截图」，在当前桌面的定格画面上拖动框选，松开鼠标截图，按 Esc 取消。选择应用窗口或系统无法定位显示器时，在预览内框选。只有选区进入历史记录。';
 }
 decorate(document);
 drawLandscape($('art'));
@@ -64,7 +66,7 @@ function receive(image) {
 
 const session = new CaptureSession(update, receive, error => {
   const messages = {
-    NotAllowedError: desktop?.mac ? '已取消或未获录屏权限。可点右上角「录屏权限」检查。' : '已取消或未获共享权限。请检查浏览器和系统权限。',
+    NotAllowedError: desktop ? '未能截取画面。可点「指定来源」重试。' + (desktop.mac ? '请检查「录屏权限」。' : '') : '已取消或未获共享权限。请检查浏览器和系统权限。',
     InvalidStateError: '请回到主页面点击「直接截图」，再使用连续模式。',
     NotReadableError: '系统无法读取此画面，请检查录屏权限或改选窗口。',
     NotFoundError: '没有可用的共享画面。',
@@ -94,7 +96,11 @@ function update() {
     crop.disabled = !canCapture || busy;
     crop.querySelector('span').textContent = crop === $('region')
       ? (region ? '重新框选' : '框选截图') : (region ? '重选' : '框选');
-    swap.hidden = !scoped;
+    swap.hidden = !desktop && !scoped;
+    if (desktop) {
+      swap.textContent = '指定来源';
+      swap.title = '选择其他屏幕或窗口并截图';
+    }
     clear.hidden = !scoped || !region;
     swap.disabled = clear.disabled = busy;
   }
@@ -126,15 +132,15 @@ function update() {
   }
 }
 
-function shoot(source, select = false) {
+function shoot(source, select = false, manual = false) {
   message = '';
-  session.shoot(source, mode() === 'continuous', select);
+  session.shoot(source, mode() === 'continuous', select, manual);
 }
 
 function switchSource(source) {
   const reselect = !!session.region;
   session.stop();
-  shoot(source, reselect);
+  shoot(source, reselect, !!desktop);
 }
 
 function clearRegion() {

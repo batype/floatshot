@@ -1,7 +1,7 @@
 name: Windows desktop
 on:
   push:
-    branches: [main, windows-desktop]
+    branches: [main, windows-desktop, mac-desktop]
     paths: ['desktop/**', 'site/**', 'tests/desktop.cjs', '.github/workflows/windows.yml']
   workflow_dispatch:
 permissions:
@@ -23,6 +23,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: desktop/package-lock.json
+      - run: node ../tests/display.cjs
       - run: npm ci --no-audit --no-fund
       - run: npm run dist -- --dir --publish never
       - name: Test the packaged Windows executable

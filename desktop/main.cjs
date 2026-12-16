@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { setTimeout: delay } = require('node:timers/promises');
 
+const { currentDisplay, findSource } = require('./display.cjs');
 const site = path.join(__dirname, app.isPackaged ? 'site' : '../site');
 const mac = process.platform === 'darwin';
 const icon = mac ? undefined : path.join(__dirname, 'floatshot.ico');
@@ -11,6 +12,7 @@ const preferences = { sandbox: true, nodeIntegration: false, contextIsolation: t
 const repository = 'https://github.com/batype/floatshot';
 const web = 'https://batype.github.io/floatshot/';
 let main, floating, picker, overlay, displayId;
+let intent;
 const detached = new Set();
 let concealed = [];
 let restoreTimer;
@@ -51,6 +53,13 @@ function registerActions() {
     main.show();
     main.focus();
   });
+  register('capture-target', (manual, previous) => {
+    // Resolve before any window is hidden or the user moves the pointer.
+    const target = manual ? 'manual' : currentDisplay(screen);
+    intent = target === previous ? null : { target, time: Date.now() };
+    if (!manual) displayId = target;
+    return target;
+  });
   register('prepare-frame', async () => {
     if (!displayId) return;
     restore();
@@ -74,7 +83,10 @@ function registerActions() {
       overlay.focus();
     }
   });
-  register('cancel-picker', () => picker?.close());
+  register('cancel-picker', () => {
+    intent = null;
+    picker?.close();
+  });
   register('copy-png', data => {
     const image = new Blob([png(data)], { type: 'image/png' });
     return clipboard.write([new ClipboardItem({ 'image/png': image })]);
@@ -141,9 +153,21 @@ function handleWindows() {
   });
 }
 
-// Bind every capture request to a fresh selection made in a local, isolated window.
 function chooseSource(request, callback) {
   if (picker || !trusted(request.frame) || !request.videoRequested || request.audioRequested) return callback({});
+  const plan = intent;
+  intent = null;
+  if (!plan || Date.now() - plan.time > 5000) return callback({});
+  if (plan.target !== 'manual') {
+    // Skip window enumeration and thumbnails on the default path.
+    desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+      .then(sources => findSource(plan.target, screen.getAllDisplays(), sources))
+      .then(choice => {
+        const allowed = !mac || systemPreferences.getMediaAccessStatus('screen') === 'granted';
+        callback(allowed && choice && trusted(request.frame) ? { video: choice } : {});
+      }, () => callback({}));
+    return;
+  }
   const win = picker = new BrowserWindow({
     width: 760, height: 555, minWidth: 460, minHeight: 340, title: '选择截图来源',
     alwaysOnTop: true, icon, backgroundColor: '#f5f8f7',

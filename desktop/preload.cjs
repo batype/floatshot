@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('floatshot', {
   mac: process.platform === 'darwin',
   settings: () => ipcRenderer.invoke('screen-settings'),
   workspace: () => ipcRenderer.invoke('workspace'),
+  target: (manual, previous) => ipcRenderer.invoke('capture-target', manual, previous),
   prepareFrame: () => ipcRenderer.invoke('prepare-frame'),
   restore: () => ipcRenderer.invoke('restore'),
   showOverlay: () => ipcRenderer.invoke('show-overlay'),

@@ -3,6 +3,7 @@ import { selectRegion, cropFrame } from './region.js';
 // Keep the picker in the clicked window so it has focus and user activation.
 export class CaptureSession {
   stream = null;
+  target = null;
   busy = false;
   generation = 0;
   region = null;
@@ -22,17 +23,31 @@ export class CaptureSession {
     this.region = null;
     this.stream?.getTracks().forEach(track => track.stop());
     this.stream = null;
+    this.target = null;
     this.busy = false;
     this.onChange();
   }
 
-  async shoot(source, continuous, select = false) {
+  async shoot(source, continuous, select = false, manual = false) {
     if (this.busy) return;
     const current = ++this.generation;
-    const first = !this.stream;
+    let first = !this.stream;
     this.busy = true;
     this.onChange();
     try {
+      if (window.floatshot) {
+        const target = await window.floatshot.target(manual || this.target === 'manual', this.target);
+        if (current !== this.generation || source.closed) return;
+        if (this.stream && target !== this.target) {
+          // On another display even a same-sized frame represents different content.
+          this.stream.getTracks().forEach(track => track.stop());
+          this.stream = null;
+          first = true;
+          select = select || !!this.region;
+          this.region = null;
+        }
+        this.target = target;
+      }
       if (!this.stream) {
         const options = { video: { displaySurface: 'monitor' }, audio: false, surfaceSwitching: 'exclude' };
         if (source.CaptureController?.prototype.setFocusBehavior) {

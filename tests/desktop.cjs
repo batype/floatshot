@@ -1,0 +1,132 @@
+// Run against the actual packaged executable on an isolated Windows runner.
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const load = require('node:module').createRequire(path.join(__dirname, '../desktop/package.json'));
+const { _electron: electron } = load('playwright');
+
+async function test() {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'floatshot-tests-'));
+  const root = path.join(__dirname, '../desktop');
+  const packed = process.env.FLOATSHOT_PACKAGED;
+  const app = await electron.launch({
+    executablePath: packed ? path.join(root, 'dist/win-unpacked/FloatShot.exe') : load('electron'),
+    args: ['--user-data-dir=' + temp, ...(packed ? [] : [root])], timeout: 30000,
+  });
+  app.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
+  function trace(page) {
+    page.setDefaultTimeout(15000);
+    page.on('pageerror', e => console.error(e.message));
+    page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
+  }
+  try {
+    const page = await app.firstWindow();
+    trace(page);
+    app.on('window', trace);
+    await page.locator('#capture:enabled').waitFor();
+    assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
+    assert.match(await page.title(), /Windows/);
+    const savePath = path.join(temp, 'test.png');
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({canceled:false, filePath});
+    }, savePath);
+    await page.check('#remember');
+    await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 400;
+      canvas.height = 200;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#098268';
+      ctx.fillRect(0,0,400,200);
+      const file = await new Promise(done => canvas.toBlob(done));
+      const dt = new DataTransfer();
+      dt.items.add(new File([file], 'green.png', {type:'image/png'}));
+      window.dispatchEvent(new DragEvent('drop', {dataTransfer:dt}));
+    });
+    await page.locator('#history img').first().waitFor();
+    await page.click('#copy');
+    await page.locator('#status').filter({hasText:'已复制'}).waitFor();
+    assert.deepEqual(await app.evaluate(({clipboard}) => clipboard.readImage().getSize()), {width:400,height:200});
+    await page.click('#save');
+    await page.locator('#status').filter({hasText:'已保存'}).waitFor();
+    assert.equal((await fs.readFile(savePath)).readUInt32BE(16),400);
+    const canvas = page.locator('#canvas');
+    const area = await canvas.boundingBox();
+    await page.mouse.move(area.x + 15,area.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(area.x + 120, area.y + 80,{steps:3});
+    await page.mouse.up();
+    assert.equal(await canvas.evaluate(c=>c.width),105);
+    await page.click('#undo');
+    assert.equal(await canvas.evaluate(c=>c.width),400);
+    await page.reload();
+    await page.locator('#history img').first().waitFor();
+    console.log('Import, crop, undo, clipboard, native save and persistent history passed');
+    const next = () => app.waitForEvent('window', {timeout:20000});
+    const opened = next();
+    await page.click('.pin-record');
+    const panel = await opened;
+    await panel.locator('.tile').waitFor();
+    await page.click('.view');
+    await page.click('#edit-record');
+    await page.click('#pin');
+    await panel.locator('.tile').nth(1).waitFor();
+    const nativePanel = await app.browserWindow(panel);
+    assert(await nativePanel.evaluate(w => w.isAlwaysOnTop()));
+    await panel.click('#toggle-tools');
+    await panel.locator('.tile').first().hover();
+    await panel.locator('.copy-pin').first().click();
+    await panel.locator('#pin-status').filter({hasText:'已复制'}).waitFor();
+    await panel.locator('.unpin').first().click();
+    assert.equal(await panel.locator('.tile').count(),1);
+    await panel.click('#toggle-tools');
+    console.log('Native always-on-top, two pins, copy, removal and focus mode passed');
+    if (!process.env.GITHUB_ACTIONS || process.platform !== 'win32') return;
+    await page.check('[value=continuous]');
+    const main = await app.browserWindow(page);
+    await main.evaluate(w => w.minimize());
+    await panel.bringToFront();
+    const choose = next();
+    await panel.click('#mini-region');
+    const picker = await choose;
+    const target = picker.locator('#monitors button').first();
+    await target.waitFor();
+    const covering = next();
+    await target.click();
+    const overlay = await covering;
+    const preview = overlay.locator('.region-frame canvas');
+    await preview.waitFor();
+    const bounds = await preview.boundingBox();
+    const display = await app.evaluate(({screen})=>screen.getPrimaryDisplay().bounds);
+    console.log('Monitor and overlay dimensions', display, bounds);
+    assert.ok(Math.abs(display.width-bounds.width)<3 && Math.abs(display.height-bounds.height)<3);
+    await overlay.mouse.move(35,90);
+    await overlay.mouse.down();
+    await overlay.mouse.move(235,210,{steps:5});
+    await overlay.mouse.up();
+    await panel.locator('#mini-whole').waitFor();
+    assert(await main.evaluate(w => w.isMinimized()));
+    await page.locator('#history img').nth(1).waitFor({state:'attached'});
+    const shot = await canvas.evaluate(c=>[c.width,c.height]);
+    assert.ok(shot[0]>100 && shot[0]<400 && shot[1]>60 && shot[1]<240);
+    await panel.click('#snap');
+    await page.locator('#history img').nth(2).waitFor({state:'attached'});
+    assert.deepEqual(await canvas.evaluate(c=>[c.width,c.height]), shot);
+    const again = next();
+    await panel.click('#mini-region');
+    await (await again).keyboard.press('Escape');
+    await panel.locator('#snap:enabled').waitFor();
+    await panel.click('#end');
+    await panel.click('#back');
+    await page.waitForFunction(()=>document.visibilityState==='visible');
+    assert.equal(await page.locator('#history img').count(),3);
+    console.log('Windows screen picker, native desktop selection, repeat region, cancel and minimized capture passed');
+  } catch(error) {
+    for (const win of app.windows()) {
+      console.error(await win.evaluate(()=>[document.title,document.querySelector('#status,#mini-status,#loading')?.textContent]).catch(()=>null));
+    }
+    throw error;
+  } finally { await app.close(); }
+}
+test().catch(e=>{ console.error(e);process.exitCode=1; });

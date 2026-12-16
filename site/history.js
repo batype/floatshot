@@ -235,7 +235,8 @@ export function setupHistory({ load, copy, save, pin, notice }) {
       floating = win;
       onGalleryChange = onChange;
       mini('back').onclick = () => {
-        window.focus();
+        if (window.floatshot) window.floatshot.workspace();
+        else window.focus();
         if (galleryKey !== null) view(entries[galleryIndex()]);
         else if (viewer.open) viewer.close();
       };

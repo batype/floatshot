@@ -293,3 +293,21 @@ h3 { font-size: 15px; margin: 14px 0 5px; }
 .region-frame { position: relative; overflow: hidden; }
 .region-frame canvas { display: block; max-width: calc(100vw - 16px); max-height: calc(100dvh - 58px); cursor: crosshair; touch-action: none; }
 .selection { position: absolute; pointer-events: none; outline: 2px solid #64f5c6; box-shadow: 0 0 0 200vmax #051b1bbb; }
+
+.desktop-region .region-stage { padding: 0; }
+.desktop-region .region-frame canvas { width: 100vw; height: 100dvh; max-width: none; max-height: none; }
+.desktop-region .region-bar {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  background: #10201eeb;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px #0003;
+  padding-inline: 16px 8px;
+  pointer-events: none;
+}
+.desktop-region .region-info { min-width: 150px; }
+.desktop-region .region-bar button { pointer-events: auto; }
+.desktop-region:has(.selection:not([hidden])) .region-bar button { display: none; }

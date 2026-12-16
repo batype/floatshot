@@ -6,7 +6,8 @@ import { decorate, drawLandscape } from './art.js';
 
 const $ = id => document.getElementById(id);
 const mode = () => document.querySelector('[name="mode"]:checked').value;
-const canFloat = !!window.documentPictureInPicture?.requestWindow;
+const desktop = window.floatshot;
+const canFloat = !!desktop || !!window.documentPictureInPicture?.requestWindow;
 const canCapture = !!navigator.mediaDevices?.getDisplayMedia;
 let floating = null;
 let board;
@@ -15,6 +16,23 @@ let message = '';
 let noticeTimer;
 const mini = id => floating?.document.getElementById(id);
 
+if (desktop) {
+  document.title = 'FloatShot · Windows 桌面版';
+  document.querySelector('h1').textContent = '桌面截图工作台';
+  $('tip').textContent = '点「框选截图」后选择显示器，直接在桌面拖动框选。连续截图可以沿用选区。';
+  const tabs = document.createElement('a');
+  tabs.href = 'https://batype.github.io/floatshot/';
+  tabs.target = '_blank';
+  tabs.rel = 'noopener';
+  tabs.className = 'quiet';
+  tabs.title = '在默认浏览器打开网页版，选择标签页截图。复制后按 Ctrl + V 粘贴回工作台。';
+  tabs.textContent = '浏览器标签页 ↗';
+  document.querySelector('nav').prepend(tabs);
+  const guide = $('guide').querySelector('.body');
+  guide.querySelector('h3').nextElementSibling.textContent = '点击「开启桌面悬浮窗」后可以最小化工作台。在悬浮窗中点击「编辑」返回工作台。关闭工作台会结束会话并关闭贴图。';
+  guide.querySelectorAll('h3')[1].nextElementSibling.textContent = '选择一块显示器或单个应用窗口。截取显示器时，工作台和悬浮窗会临时隐藏。需要浏览器单个标签页时，点「浏览器标签页」打开网页版，截图后复制并按 Ctrl + V 粘贴回桌面版。两端的本机记录独立保存。';
+  guide.querySelectorAll('h3')[2].nextElementSibling.textContent = '选择显示器后，在桌面定格画面上直接框选，松开鼠标截图，按 Esc 取消。选择应用窗口或系统无法定位显示器时，在预览内框选。只有选区进入历史记录。';
+}
 decorate(document);
 drawLandscape($('art'));
 const editor = createEditor(update);
@@ -122,6 +140,10 @@ function png() {
 
 async function copy(source, blob, feedback = notice) {
   try {
+    if (desktop) {
+      await desktop.copy(new Uint8Array(await (blob || await png()).arrayBuffer()));
+      return feedback('图片已复制。');
+    }
     const item = new source.ClipboardItem({ 'image/png': blob || png() });
     await source.navigator.clipboard.write([item]);
     feedback('图片已复制。');
@@ -130,6 +152,11 @@ async function copy(source, blob, feedback = notice) {
 
 async function save(source, blob, feedback = notice) {
   try {
+    if (desktop) {
+      const saved = await desktop.save(new Uint8Array(await (blob || await png()).arrayBuffer()));
+      if (saved) feedback('图片已保存。');
+      return;
+    }
     const link = source.document.createElement('a');
     link.download = 'FloatShot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.png';
     link.href = URL.createObjectURL(blob || await png());
@@ -142,7 +169,9 @@ function openFloating(forPins) {
   if (floating && !floating.closed) return Promise.resolve(floating);
   if (!opening) {
     const size = forPins ? { width: 580, height: 480 } : { width: 340, height: 178 };
-    opening = window.documentPictureInPicture.requestWindow(size)
+    const popup = () => window.open('about:blank', 'floatshot-panel',
+      'popup,width=' + Math.max(size.width, 385) + ',height=' + Math.max(size.height, 205));
+    opening = (desktop ? Promise.resolve(popup()) : window.documentPictureInPicture.requestWindow(size))
       .then(prepareFloating)
       .finally(() => { opening = null; });
   }
@@ -169,7 +198,7 @@ function prepareFloating(win) {
     history.detach();
     floating = null;
     session.stop();
-    notice(Date.now() - openedAt < 1200
+    notice(!desktop && Date.now() - openedAt < 1200
       ? '悬浮窗未能保持打开，请在桌面版 Chrome 或 Edge 中打开本页。'
       : '悬浮窗已关闭。');
   }, { once: true });
@@ -199,7 +228,7 @@ async function pin(blob, feedback = notice) {
     if (win.closed || win !== floating) return;
     feedback(board.add(snapshot));
   } catch {
-    feedback('无法固定到桌面，请检查画中画权限。');
+    feedback(desktop ? '无法固定到桌面，请重新打开悬浮窗。' : '无法固定到桌面，请检查画中画权限。');
   }
 }
 
@@ -209,7 +238,7 @@ $('pip').onclick = async () => {
   try {
     await openFloating(false);
   } catch {
-    notice('当前浏览器无法打开悬浮窗，请直接截图。');
+    notice(desktop ? '悬浮窗打开失败，请重试。' : '当前浏览器无法打开悬浮窗，请直接截图。');
   }
 };
 function stop() {

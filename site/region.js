@@ -7,7 +7,27 @@ export function cropFrame(frame, { x, y, width, height }) {
   return result;
 }
 
-export function selectRegion(win, frame, { changed, stop, signal }) {
+export async function selectRegion(win, frame, options) {
+  if (window.floatshot && await window.floatshot.hasMonitor() && !options.signal.aborted) {
+    const overlay = window.open('about:blank', 'floatshot-region', 'popup');
+    if (overlay) {
+      try {
+        const style = overlay.document.createElement('link');
+        style.rel = 'stylesheet';
+        style.href = new URL('./style.css', location.href).href;
+        overlay.document.head.append(style);
+        overlay.document.body.className = 'desktop-region';
+        return await pick(overlay, frame, options, true);
+      } finally {
+        if (!overlay.closed) overlay.close();
+      }
+    }
+  }
+  if (options.signal.aborted) return null;
+  return pick(win, frame, options, false);
+}
+
+function pick(win, frame, { changed, stop, signal }, fullscreen) {
   const doc = win.document;
   const dialog = doc.importNode(document.getElementById('picker').content.firstElementChild, true);
   const box = dialog.querySelector('.selection');
@@ -21,7 +41,7 @@ export function selectRegion(win, frame, { changed, stop, signal }) {
   dialog.querySelector('.region-frame').prepend(frame);
   doc.body.append(dialog);
   let start;
-  const small = win !== window && win.innerHeight < 330;
+  const small = !fullscreen && win !== window && win.innerHeight < 330;
   const previous = [win.outerWidth, win.outerHeight];
   if (small) {
     try { win.resizeTo(760, 510); } catch { /* The user can resize the window manually. */ }
@@ -54,6 +74,7 @@ export function selectRegion(win, frame, { changed, stop, signal }) {
   return new Promise(resolve => {
     function finish(rect) {
       signal.removeEventListener('abort', cancel);
+      win.removeEventListener('pagehide', cancel);
       dialog.close();
       dialog.remove();
       if (small && !win.closed) {
@@ -63,6 +84,7 @@ export function selectRegion(win, frame, { changed, stop, signal }) {
     }
     const cancel = () => finish(null);
     signal.addEventListener('abort', cancel, { once: true });
+    win.addEventListener('pagehide', cancel, { once: true });
     dialog.oncancel = event => { event.preventDefault(); cancel(); };
     dialog.querySelector('.region-cancel').onclick = cancel;
     frame.onpointerdown = event => {
@@ -88,5 +110,6 @@ export function selectRegion(win, frame, { changed, stop, signal }) {
       finish(rect);
     };
     dialog.showModal();
+    if (fullscreen) window.floatshot.showOverlay();
   });
 }

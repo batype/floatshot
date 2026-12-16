@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src data:; object-src 'none'; base-uri 'none'">
+  <title>选择截图来源</title>
+  <link rel="stylesheet" href="picker.css">
+  <script defer src="picker.js"></script>
+</head>
+<body>
+  <header><strong>选择截图来源</strong><button id="cancel">取消 · Esc</button></header>
+  <main>
+    <p id="loading">正在读取可用画面…</p>
+    <section hidden><h2>显示器</h2><div id="monitors"></div></section>
+    <section hidden><h2>应用窗口</h2><div id="windows"></div></section>
+  </main>
+</body>
+</html>

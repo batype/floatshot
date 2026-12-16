@@ -1,0 +1,178 @@
+const { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, screen, session, shell } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const { setTimeout: delay } = require('node:timers/promises');
+
+const site = path.join(__dirname, app.isPackaged ? 'site' : '../site');
+const icon = path.join(__dirname, 'floatshot.ico');
+const preferences = { sandbox: true, nodeIntegration: false, contextIsolation: true, backgroundThrottling: false };
+const repository = 'https://github.com/batype/floatshot';
+const web = 'https://batype.github.io/floatshot/';
+let main, floating, picker, overlay, displayId;
+let concealed = [];
+let restoreTimer;
+
+function lock(win) {
+  win.removeMenu();
+  win.webContents.on('will-navigate', event => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
+
+function trusted(frame) {
+  return !!frame && [main, floating].some(w => w && !w.isDestroyed() && frame === w.webContents.mainFrame);
+}
+
+function monitor() {
+  return screen.getAllDisplays().find(d => String(d.id) === displayId);
+}
+
+function restore() {
+  clearTimeout(restoreTimer);
+  for (const win of concealed) {
+    if (!win.isDestroyed() && !win.isMinimized()) win.showInactive();
+  }
+  concealed = [];
+}
+
+function register(name, fn) {
+  ipcMain.handle(name, (event, ...args) => {
+    if (!trusted(event.senderFrame)) throw new Error('Invalid sender');
+    return fn(...args);
+  });
+}
+
+function registerActions() {
+  register('workspace', () => {
+    if (main.isMinimized()) main.restore();
+    main.show();
+    main.focus();
+  });
+  register('prepare-frame', async () => {
+    if (!displayId) return;
+    restore();
+    concealed = [main, floating].filter(w => w && !w.isDestroyed() && w.isVisible() && !w.isMinimized());
+    restoreTimer = setTimeout(restore, 12000);
+    for (const win of concealed) win.hide();
+    await delay(160);
+  });
+  register('restore', restore);
+  register('has-monitor', () => !!monitor());
+  register('show-overlay', () => {
+    if (overlay && !overlay.isDestroyed()) {
+      overlay.show();
+      overlay.focus();
+    }
+  });
+  register('cancel-picker', () => picker?.close());
+  register('copy-png', data => {
+    const image = nativeImage.createFromBuffer(png(data));
+    if (image.isEmpty()) throw new Error('Invalid image');
+    clipboard.writeImage(image);
+  });
+  register('save-png', async data => {
+    const bytes = png(data);
+    const owner = BrowserWindow.getFocusedWindow() || main;
+    const { canceled, filePath } = await dialog.showSaveDialog(owner, {
+      title: '保存截图', defaultPath: 'FloatShot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.png',
+      filters: [{ name: 'PNG 图片', extensions: ['png'] }],
+    });
+    if (canceled || !filePath) return false;
+    if (path.extname(filePath).toLowerCase() !== '.png') throw new Error('Use PNG');
+    await fs.writeFile(filePath, bytes);
+    return true;
+  });
+}
+
+function png(data) {
+  if (!(data instanceof Uint8Array) || data.length > 256 * 1024 * 1024) throw new Error('Invalid file');
+  const bytes = Buffer.from(data);
+  if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('Invalid PNG');
+  return bytes;
+}
+
+function handleWindows() {
+  main.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (url === repository || url === web) shell.openExternal(url).catch(() => {});
+    if (url !== 'about:blank') return { action: 'deny' };
+    const options = { alwaysOnTop: true, icon, autoHideMenuBar: true, webPreferences: preferences };
+    if (frameName === 'floatshot-panel' && !floating) {
+      return { action: 'allow', overrideBrowserWindowOptions: {
+        ...options, title: 'FloatShot', minWidth: 340, minHeight: 205, useContentSize: true,
+      }};
+    }
+    const display = monitor();
+    if (frameName === 'floatshot-region' && !overlay && display) {
+      return { action: 'allow', overrideBrowserWindowOptions: {
+        ...options, ...display.bounds, frame: false, skipTaskbar: true, resizable: false,
+        movable: false, hasShadow: false, show: false, backgroundColor: '#10201e',
+      }};
+    }
+    return { action: 'deny' };
+  });
+  main.webContents.on('did-create-window', (win, { frameName }) => {
+    lock(win);
+    if (frameName === 'floatshot-panel') {
+      floating = win;
+      win.on('closed', () => { floating = null; });
+    } else {
+      overlay = win;
+      win.on('closed', () => { overlay = null; });
+      win.setAlwaysOnTop(true, 'screen-saver');
+    }
+  });
+}
+
+// Bind every capture request to a fresh selection made in a local, isolated window.
+function chooseSource(request, callback) {
+  if (picker || !trusted(request.frame) || !request.videoRequested || request.audioRequested) return callback({});
+  const win = picker = new BrowserWindow({
+    width: 760, height: 555, minWidth: 460, minHeight: 340, title: '选择截图来源',
+    alwaysOnTop: true, icon, backgroundColor: '#f5f8f7',
+    webPreferences: { ...preferences, preload: path.join(__dirname, 'picker-preload.cjs') },
+  });
+  lock(win);
+  let sources = [];
+  let choice;
+  function select(event, id) {
+    if (event.senderFrame !== win.webContents.mainFrame) return;
+    choice = sources.find(item => item.id === id);
+    win.close();
+  }
+  ipcMain.on('select-source', select);
+  win.once('closed', () => {
+    ipcMain.removeListener('select-source', select);
+    picker = null;
+    displayId = choice?.id.startsWith('screen:') ? choice.display_id : null;
+    if (!displayId && choice?.id.startsWith('screen:') && screen.getAllDisplays().length === 1) {
+      displayId = String(screen.getPrimaryDisplay().id);
+    }
+    callback(choice && trusted(request.frame) ? { video: choice } : {});
+  });
+  win.loadFile(path.join(__dirname, 'picker.html')).then(async () => {
+    const all = await desktopCapturer.getSources({ types: ['screen','window'], thumbnailSize: {width: 320, height: 190} });
+    if (win.isDestroyed()) return;
+    const own = new Set(BrowserWindow.getAllWindows().map(item => item.getMediaSourceId().split(':')[1]));
+    sources = all.filter(s => s.id.startsWith('screen:') || !own.has(s.id.split(':')[1]));
+    win.webContents.send('sources', sources.map(s => ({
+      id: s.id, name: s.name, preview: s.thumbnail.toDataURL(),
+      primary: s.display_id === String(screen.getPrimaryDisplay().id),
+    })));
+  }).catch(() => { if (!win.isDestroyed()) win.webContents.send('sources', []); });
+}
+
+app.whenReady().then(() => {
+  app.setAppUserModelId('io.github.batype.floatshot');
+  session.defaultSession.setDisplayMediaRequestHandler(chooseSource);
+  main = new BrowserWindow({
+    width: 1180, height: 830, minWidth: 780, minHeight: 560, icon, backgroundColor: '#f5f8f7',
+    webPreferences: { ...preferences, preload: path.join(__dirname, 'preload.cjs') },
+  });
+  lock(main);
+  handleWindows();
+  registerActions();
+  main.on('closed', () => {
+    for (const win of BrowserWindow.getAllWindows()) win.destroy();
+  });
+  main.loadFile(path.join(site, 'index.html'));
+});
+app.on('window-all-closed', () => app.quit());

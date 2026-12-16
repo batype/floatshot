@@ -1,0 +1,38 @@
+{
+  "name": "floatshot",
+  "productName": "FloatShot",
+  "version": "1.0.0",
+  "description": "FloatShot · 桌面截图与贴图",
+  "author": "batype",
+  "license": "MIT",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node ../tests/desktop.cjs",
+    "dist": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "playwright": "1.66.0"
+  },
+  "build": {
+    "appId": "io.github.batype.floatshot",
+    "asar": true,
+    "files": ["*.cjs","*.html","*.js","*.css","floatshot.ico",{"from":"../site","to":"site","filter":["**/*"]},{"from":"../LICENSE","to":"LICENSE"}],
+    "win": {
+      "icon": "floatshot.ico",
+      "target": ["nsis","zip"],
+      "artifactName": "FloatShot-${version}-Windows-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "runAfterFinish": false,
+      "artifactName": "FloatShot-${version}-Setup-${arch}.${ext}"
+    }
+  }
+}

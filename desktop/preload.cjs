@@ -1,0 +1,12 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('floatshot', {
+  workspace: () => ipcRenderer.invoke('workspace'),
+  prepareFrame: () => ipcRenderer.invoke('prepare-frame'),
+  restore: () => ipcRenderer.invoke('restore'),
+  showOverlay: () => ipcRenderer.invoke('show-overlay'),
+  hasMonitor: () => ipcRenderer.invoke('has-monitor'),
+  cancelPicker: () => ipcRenderer.invoke('cancel-picker'),
+  copy: bytes => ipcRenderer.invoke('copy-png', bytes),
+  save: bytes => ipcRenderer.invoke('save-png', bytes),
+});

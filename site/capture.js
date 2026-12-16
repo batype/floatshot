@@ -15,6 +15,7 @@ export class CaptureSession {
   }
 
   stop() {
+    if (this.busy && !this.stream) window.floatshot?.cancelPicker();
     this.generation++;
     this.picker?.abort();
     this.picker = null;
@@ -57,7 +58,14 @@ export class CaptureSession {
       }
       const [track] = this.stream.getVideoTracks();
       if (track.readyState !== 'live' || !track.enabled) throw new Error('共享已结束，请重新截图。');
-      const image = await takeFrame(source, this.stream, track);
+      let image;
+      try {
+        if (window.floatshot) await window.floatshot.prepareFrame();
+        if (current !== this.generation) return;
+        image = await takeFrame(source, this.stream, track);
+      } finally {
+        if (window.floatshot) await window.floatshot.restore();
+      }
       if (current !== this.generation) return;
       const changed = this.region && (image.width !== this.region.sourceWidth || image.height !== this.region.sourceHeight);
       if (select || changed) {

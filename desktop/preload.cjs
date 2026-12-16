@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('floatshot', {
+  mac: process.platform === 'darwin',
+  settings: () => ipcRenderer.invoke('screen-settings'),
   workspace: () => ipcRenderer.invoke('workspace'),
   prepareFrame: () => ipcRenderer.invoke('prepare-frame'),
   restore: () => ipcRenderer.invoke('restore'),

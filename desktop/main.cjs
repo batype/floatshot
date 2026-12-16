@@ -1,10 +1,12 @@
-const { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, systemPreferences, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, screen, session, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const site = path.join(__dirname, app.isPackaged ? 'site' : '../site');
-const icon = path.join(__dirname, 'floatshot.ico');
+const mac = process.platform === 'darwin';
+const icon = mac ? undefined : path.join(__dirname, 'floatshot.ico');
+const screenSettings = () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
 const preferences = { sandbox: true, nodeIntegration: false, contextIsolation: true, backgroundThrottling: false };
 const repository = 'https://github.com/batype/floatshot';
 const web = 'https://batype.github.io/floatshot/';
@@ -14,7 +16,7 @@ let concealed = [];
 let restoreTimer;
 
 function lock(win) {
-  win.removeMenu();
+  if (!mac) win.removeMenu();
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 }
@@ -43,6 +45,7 @@ function register(name, fn) {
 }
 
 function registerActions() {
+  if (mac) register('screen-settings', screenSettings);
   register('workspace', () => {
     if (main.isMinimized()) main.restore();
     main.show();
@@ -64,7 +67,9 @@ function registerActions() {
       // Enter native fullscreen on the chosen display before accepting a drag.
       const display = monitor();
       if (display) overlay.setBounds(display.bounds);
-      overlay.setFullScreen(true);
+      // A macOS fullscreen transition would move the frozen desktop to a new Space.
+      if (mac) overlay.setSimpleFullScreen(true);
+      else overlay.setFullScreen(true);
       overlay.show();
       overlay.focus();
     }
@@ -121,6 +126,7 @@ function handleWindows() {
   });
   main.webContents.on('did-create-window', (win, { frameName }) => {
     lock(win);
+    if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     if (frameName === 'floatshot-panel') {
       floating = win;
       win.on('closed', () => { floating = null; });
@@ -144,10 +150,16 @@ function chooseSource(request, callback) {
     webPreferences: { ...preferences, preload: path.join(__dirname, 'picker-preload.cjs') },
   });
   lock(win);
+  if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  const denied = () => mac && systemPreferences.getMediaAccessStatus('screen') !== 'granted';
+  const unavailable = () => {
+    if (!win.isDestroyed()) win.webContents.send('sources', [], denied());
+  };
   let sources = [];
   let choice;
   function select(event, id) {
     if (event.senderFrame !== win.webContents.mainFrame) return;
+    if (mac && id === 'settings') screenSettings().catch(() => {});
     choice = sources.find(item => item.id === id);
     win.close();
   }
@@ -164,17 +176,35 @@ function chooseSource(request, callback) {
   win.loadFile(path.join(__dirname, 'picker.html')).then(async () => {
     const all = await desktopCapturer.getSources({ types: ['screen','window'], thumbnailSize: {width: 320, height: 190} });
     if (win.isDestroyed()) return;
+    if (denied()) return unavailable();
     const own = new Set(BrowserWindow.getAllWindows().map(item => item.getMediaSourceId().split(':')[1]));
     sources = all.filter(s => s.id.startsWith('screen:') || !own.has(s.id.split(':')[1]));
     win.webContents.send('sources', sources.map(s => ({
       id: s.id, name: s.name, preview: s.thumbnail.toDataURL(),
       primary: s.display_id === String(screen.getPrimaryDisplay().id),
     })));
-  }).catch(() => { if (!win.isDestroyed()) win.webContents.send('sources', []); });
+  }).catch(unavailable);
 }
 
 app.whenReady().then(() => {
-  app.setAppUserModelId('io.github.batype.floatshot');
+  if (mac) {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { label: 'FloatShot', submenu: [
+        { role: 'about', label: '关于 FloatShot' },
+        { label: '打开录屏权限设置…', click: () => screenSettings().catch(() => {}) },
+        { type: 'separator' }, { role: 'hide', label: '隐藏 FloatShot' },
+        { role: 'quit', label: '退出 FloatShot' },
+      ] },
+      { label: '编辑', submenu: [
+        { role: 'copy', label: '复制' }, { role: 'paste', label: '粘贴' },
+        { role: 'selectAll', label: '全选' },
+      ] },
+      { label: '窗口', submenu: [
+        { role: 'minimize', label: '最小化' }, { role: 'zoom', label: '缩放' },
+        { role: 'close', label: '关闭窗口' }, { role: 'front', label: '前置全部窗口' },
+      ] },
+    ]));
+  } else app.setAppUserModelId('io.github.batype.floatshot');
   session.defaultSession.setDisplayMediaRequestHandler(chooseSource);
   main = new BrowserWindow({
     width: 1180, height: 830, minWidth: 780, minHeight: 560, icon, backgroundColor: '#f5f8f7',

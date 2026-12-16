@@ -1,6 +1,10 @@
 # FloatShot · 悬浮截图
 
-[网页版截图工作台](https://batype.github.io/floatshot/) · [Windows 版使用与构建说明](desktop/README.md)
+[网页版截图工作台](https://batype.github.io/floatshot/) · [Mac 和 Windows 版使用与构建说明](desktop/README.md)
+
+## Mac 桌面版
+
+Apple 芯片版可生成 APP 和 DMG，支持原生悬浮窗、多张独立贴图、显示器和窗口选择、框选、连续截图与本机历史。首次截屏需在「隐私与安全」中授权录屏。当前构建使用本机临时签名，未经 Apple 公证。
 
 ## Windows 桌面版
 

@@ -10,7 +10,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node ../tests/desktop.cjs",
-    "dist": "electron-builder --win --x64"
+    "dist": "electron-builder --win --x64",
+    "dist:mac": "electron-builder --mac --arm64 --publish never"
   },
   "devDependencies": {
     "electron": "45.7.0",
@@ -21,6 +22,17 @@
     "appId": "io.github.batype.floatshot",
     "asar": true,
     "files": ["*.cjs","*.html","*.js","*.css","floatshot.ico",{"from":"../site","to":"site","filter":["**/*"]},{"from":"../LICENSE","to":"LICENSE"}],
+    "mac": {
+      "icon": "floatshot.icns",
+      "category": "public.app-category.utilities",
+      "target": ["dmg"],
+      "artifactName": "FloatShot-${version}-macOS-${arch}.${ext}",
+      "identity": "-",
+      "notarize": false,
+      "extendInfo": {
+        "NSScreenCaptureUsageDescription": "选择显示器或窗口后，在本机截取画面并编辑、复制或保存。"
+      }
+    },
     "win": {
       "icon": "floatshot.ico",
       "target": ["nsis","zip"],

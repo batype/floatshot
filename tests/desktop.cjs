@@ -1,4 +1,4 @@
-// Run against the actual packaged executable on an isolated Windows runner.
+// Use an isolated profile. Only the Windows CI runner captures its desktop and writes the system clipboard.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -10,8 +10,10 @@ async function test() {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'floatshot-tests-'));
   const root = path.join(__dirname, '../desktop');
   const packed = process.env.FLOATSHOT_PACKAGED;
+  const mac = process.platform === 'darwin';
+  const binary = mac ? 'dist/mac-arm64/FloatShot.app/Contents/MacOS/FloatShot' : 'dist/win-unpacked/FloatShot.exe';
   const app = await electron.launch({
-    executablePath: packed ? path.join(root, 'dist/win-unpacked/FloatShot.exe') : load('electron'),
+    executablePath: packed ? path.join(root, binary) : load('electron'),
     args: ['--user-data-dir=' + temp, ...(packed ? [] : [root])], timeout: 30000,
   });
   app.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
@@ -33,7 +35,14 @@ async function test() {
     app.on('window', trace);
     await page.locator('#capture:enabled').waitFor();
     assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
-    assert.match(await page.title(), /Windows/);
+    assert.match(await page.title(), mac ? /Mac/ : /Windows/);
+    if (!process.env.GITHUB_ACTIONS || mac) {
+      await app.evaluate(({ clipboard }) => {
+        let items = [];
+        clipboard.write = async data => { items = data; };
+        clipboard.read = async () => items;
+      });
+    }
     const savePath = path.join(temp, 'test.png');
     await app.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({canceled:false, filePath});
@@ -102,6 +111,45 @@ async function test() {
     assert.equal(await panel.locator('.tile').count(),1);
     await panel.click('#toggle-tools');
     console.log('Native always-on-top, two pins, copy, removal and focus mode passed');
+    if (mac) {
+      await page.getByRole('button',{name:'录屏权限'}).waitFor();
+      await page.check('[value=continuous]');
+      await page.evaluate(() => {
+        // Generate an isolated test source. No macOS screen recording is requested.
+        navigator.mediaDevices.getDisplayMedia = async () => {
+          const sample = document.createElement('canvas');
+          sample.width = 640;
+          sample.height = 480;
+          const ctx = sample.getContext('2d');
+          const update = () => {
+            ctx.fillStyle = '#209870';
+            ctx.fillRect(0,0,640,480);
+          };
+          update();
+          const stream = sample.captureStream(10);
+          const repaint = setInterval(() => {
+            if (!stream.active) clearInterval(repaint);
+            else update();
+          },100);
+          return stream;
+        };
+      });
+      await page.click('#region');
+      const preview = page.locator('.region-frame canvas');
+      await preview.waitFor();
+      const b = await preview.boundingBox();
+      await page.mouse.move(b.x+30,b.y+50);
+      await page.mouse.down();
+      await page.mouse.move(b.x+180,b.y+140,{steps:4});
+      await page.mouse.up();
+      await page.locator('#whole').waitFor();
+      await page.click('#capture');
+      await page.locator('#history img').nth(2).waitFor();
+      assert.deepEqual(await canvas.evaluate(c=>[c.width,c.height]),[150,90]);
+      await page.click('#stop');
+      console.log('macOS synthetic stream, selection and continuous repeat passed');
+      return;
+    }
     if (!process.env.GITHUB_ACTIONS || process.platform !== 'win32') return;
     await page.check('[value=continuous]');
     const main = await app.browserWindow(page);

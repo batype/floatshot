@@ -17,7 +17,8 @@ let noticeTimer;
 const mini = id => floating?.document.getElementById(id);
 
 if (desktop) {
-  document.title = 'FloatShot · Windows 桌面版';
+  const pasteKey = desktop.mac ? '⌘ V' : 'Ctrl + V';
+  document.title = desktop.mac ? 'FloatShot · Mac 桌面版' : 'FloatShot · Windows 桌面版';
   document.querySelector('h1').textContent = '桌面截图工作台';
   $('tip').textContent = '点「框选截图」后选择显示器，直接在桌面拖动框选。连续截图可以沿用选区。';
   const tabs = document.createElement('a');
@@ -25,12 +26,20 @@ if (desktop) {
   tabs.target = '_blank';
   tabs.rel = 'noopener';
   tabs.className = 'quiet';
-  tabs.title = '在默认浏览器打开网页版，选择标签页截图。复制后按 Ctrl + V 粘贴回工作台。';
+  tabs.title = '在默认浏览器打开网页版，选择标签页截图。复制后按 ' + pasteKey + ' 粘贴回工作台。';
   tabs.textContent = '浏览器标签页 ↗';
   document.querySelector('nav').prepend(tabs);
   const guide = $('guide').querySelector('.body');
+  if (desktop.mac) {
+    const permission = document.createElement('button');
+    permission.className = 'quiet';
+    permission.textContent = '录屏权限';
+    permission.onclick = () => desktop.settings();
+    document.querySelector('nav').prepend(permission);
+    $('tip').textContent = '首次截图请允许 FloatShot 录屏。选定显示器后可直接在桌面框选，连续截图可沿用同一选区。';
+  }
   guide.querySelector('h3').nextElementSibling.textContent = '点击「开启桌面悬浮窗」后可以最小化工作台。在悬浮窗中点击「编辑」返回工作台。关闭工作台会结束会话并关闭贴图。';
-  guide.querySelectorAll('h3')[1].nextElementSibling.textContent = '选择一块显示器或单个应用窗口。截取显示器时，工作台和悬浮窗会临时隐藏。需要浏览器单个标签页时，点「浏览器标签页」打开网页版，截图后复制并按 Ctrl + V 粘贴回桌面版。两端的本机记录独立保存。';
+  guide.querySelectorAll('h3')[1].nextElementSibling.textContent = '选择一块显示器或单个应用窗口。截取显示器时，工作台和悬浮窗会临时隐藏。需要浏览器单个标签页时，点「浏览器标签页」打开网页版，截图后复制并按 ' + pasteKey + ' 粘贴回桌面版。两端的本机记录独立保存。';
   guide.querySelectorAll('h3')[4].nextElementSibling.textContent += '点击贴图上的「独立置顶」可单独拖放这张图。按 Esc 关闭独立窗口，原图仍保留在贴图面板中。';
   guide.querySelectorAll('h3')[2].nextElementSibling.textContent = '选择显示器后，在桌面定格画面上直接框选，松开鼠标截图，按 Esc 取消。选择应用窗口或系统无法定位显示器时，在预览内框选。只有选区进入历史记录。';
 }
@@ -55,7 +64,7 @@ function receive(image) {
 
 const session = new CaptureSession(update, receive, error => {
   const messages = {
-    NotAllowedError: '已取消或未获共享权限。请检查浏览器和系统权限。',
+    NotAllowedError: desktop?.mac ? '已取消或未获录屏权限。可点右上角「录屏权限」检查。' : '已取消或未获共享权限。请检查浏览器和系统权限。',
     InvalidStateError: '请回到主页面点击「直接截图」，再使用连续模式。',
     NotReadableError: '系统无法读取此画面，请检查录屏权限或改选窗口。',
     NotFoundError: '没有可用的共享画面。',

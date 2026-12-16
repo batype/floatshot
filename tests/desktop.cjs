@@ -17,8 +17,15 @@ async function test() {
   app.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
   function trace(page) {
     page.setDefaultTimeout(15000);
+    page.on('console', msg => { if (msg.type() === 'warning') console.warn(msg.text().slice(0,200)); });
     page.on('pageerror', e => console.error(e.message));
     page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
+  }
+  async function dismiss(win) {
+    // The keydown handler destroys the native target before Playwright sends keyup.
+    const closed = win.waitForEvent('close');
+    await win.keyboard.down('Escape').catch(error => { if (!win.isClosed()) throw error; });
+    await closed;
   }
   try {
     const page = await app.firstWindow();
@@ -86,7 +93,7 @@ async function test() {
     await single.locator('img').waitFor();
     assert.equal(await single.locator('img').evaluate(async i=>{await i.decode();return i.naturalWidth}),400);
     assert(await (await app.browserWindow(single)).evaluate(w => w.isAlwaysOnTop()));
-    await single.keyboard.press('Escape');
+    await dismiss(single);
     await panel.bringToFront();
     await panel.locator('.tile').first().hover();
     await panel.locator('.copy-pin').first().click();
@@ -103,10 +110,12 @@ async function test() {
     const choose = next();
     await panel.click('#mini-region');
     const picker = await choose;
+    console.log('Desktop source picker opened');
     const target = picker.locator('#monitors button').first();
     await target.waitFor();
     const covering = next();
     await target.click();
+    console.log('Selected monitor');
     const overlay = await covering;
     const preview = overlay.locator('.region-frame canvas');
     await preview.waitFor();
@@ -128,7 +137,9 @@ async function test() {
     assert.deepEqual(await canvas.evaluate(c=>[c.width,c.height]), shot);
     const again = next();
     await panel.click('#mini-region');
-    await (await again).keyboard.press('Escape');
+    const second = await again;
+    await second.locator('.region-frame canvas').waitFor();
+    await dismiss(second);
     await panel.locator('#snap:enabled').waitFor();
     await panel.click('#end');
     await panel.click('#back');

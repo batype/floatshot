@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('floatshot', {
   mac: process.platform === 'darwin',
+  windows: process.platform === 'win32',
+  probeDisplay: () => ipcRenderer.invoke('probe-display'),
   access: () => ipcRenderer.invoke('screen-access'),
   reveal: () => ipcRenderer.invoke('reveal-app'),
   settings: () => ipcRenderer.invoke('screen-settings'),

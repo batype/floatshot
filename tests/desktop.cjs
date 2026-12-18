@@ -191,6 +191,27 @@ async function test() {
       return;
     }
     if (!process.env.GITHUB_ACTIONS || process.platform !== 'win32') return;
+    const probe = page.getByRole('button', {name:'检测屏幕',exact:true});
+    await probe.click();
+    await page.locator('#status').filter({hasText:'当前屏幕缩放'}).waitFor();
+    assert.equal(await page.locator('#history img').count(),1);
+    await app.evaluate(({desktopCapturer}) => {
+      const original = desktopCapturer.getSources;
+      globalThis.restoreSources = () => { desktopCapturer.getSources = original; };
+      desktopCapturer.getSources = async () => [];
+    });
+    await page.click('#capture');
+    await page.locator('.screen-access').filter({hasText:'找不到当前显示器'}).waitFor();
+    await app.evaluate(({desktopCapturer}) => {
+      desktopCapturer.getSources = async () => { throw new Error('Unavailable desktop'); };
+    });
+    await page.click('#region');
+    await page.locator('.screen-access').filter({hasText:'未能提供截图来源'}).waitFor();
+    await app.evaluate(()=>globalThis.restoreSources());
+    await page.getByRole('button',{name:'重新检测'}).click();
+    await page.locator('.screen-access').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#history img').count(),1);
+    console.log('Windows display detection, missing and unavailable source recovery passed');
     await page.check('[value=continuous]');
     const main = await app.browserWindow(page);
     await main.evaluate(w => w.minimize());
@@ -245,7 +266,13 @@ async function test() {
     console.log('Manual picker opened');
     await picker.click('#cancel');
     await page.locator('#capture:enabled').waitFor();
+    await page.locator('#status').filter({hasText:'已取消选取'}).waitFor();
+    assert.equal(await page.locator('.screen-access').isVisible(),false);
     assert.equal(await page.locator('#history img').count(),4);
+    await page.click('#capture');
+    await page.locator('#history img').nth(4).waitFor();
+    const actual = await canvas.evaluate(c => [c.width,c.height]);
+    assert.deepEqual(actual, [display.width,display.height]);
     console.log('Direct current screen, native region, repeat, cancel, minimized capture and optional source picker passed');
   } catch(error) {
     for (const win of app.windows()) {

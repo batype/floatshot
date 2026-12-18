@@ -15,6 +15,7 @@ let opening;
 let message = '';
 let noticeTimer;
 let checkScreenAccess;
+let windowsFeedback;
 const mini = id => floating?.document.getElementById(id);
 
 if (desktop) {
@@ -32,6 +33,46 @@ if (desktop) {
   tabs.textContent = '浏览器标签页 ↗';
   document.querySelector('nav').prepend(tabs);
   const guide = $('guide').querySelector('.body');
+  if (desktop.windows) {
+    const check = document.createElement('button');
+    check.className = 'quiet';
+    check.textContent = '检测屏幕';
+    check.title = '检测当前显示器和系统缩放比例，不保存截图';
+    document.querySelector('nav').prepend(check);
+    desktop.access().then(({version}) => { document.title = 'FloatShot · Windows 桌面版 ' + version; });
+    const warning = document.createElement('section');
+    warning.className = 'screen-access';
+    warning.hidden = true;
+    warning.setAttribute('role', 'status');
+    warning.innerHTML = '<strong></strong><p></p><div class="group"><button class="primary">重新检测</button><button>关闭提示</button></div>';
+    $('status').after(warning);
+    const [retry, dismiss] = warning.querySelectorAll('button');
+    dismiss.onclick = () => { warning.hidden = true; };
+    windowsFeedback = issue => {
+      const details = {
+        'no-display': ['找不到当前显示器', '请确认显示器仍已连接，或点「指定来源」手动选择屏幕。'],
+        unavailable: ['Windows 未能提供截图来源', '请检查桌面是否锁定、远程会话是否断开。若设备限制截屏，请联系管理员。'],
+        unreadable: ['未能读取画面', '请恢复已最小化的目标窗口，或切换到可截取的窗口再试。受保护的画面可能无法截取。'],
+        denied: ['Windows 未能开始截图', '可点「指定来源」改选窗口。若设备限制截屏，请联系管理员。'],
+      };
+      const [title, note] = details[issue] || details.unreadable;
+      warning.querySelector('strong').textContent = title;
+      warning.querySelector('p').textContent = note;
+      warning.hidden = false;
+      notice(title + '。');
+    };
+    check.onclick = retry.onclick = async () => {
+      retry.disabled = check.disabled = true;
+      try {
+        const result = await desktop.probeDisplay();
+        if (result.issue) return windowsFeedback(result.issue);
+        warning.hidden = true;
+        notice('检测到 ' + result.count + ' 块显示器，当前屏幕缩放 ' + result.scale + '%。');
+      } catch { windowsFeedback('unavailable'); }
+      finally { retry.disabled = check.disabled = false; }
+    };
+    checkScreenAccess = desktop.access;
+  }
   if (desktop.mac) {
     const permission = document.createElement('button');
     permission.className = 'quiet';
@@ -86,6 +127,7 @@ const history = setupHistory({
 });
 
 function receive(image) {
+  if (desktop?.windows) document.querySelector('.screen-access').hidden = true;
   history.closeGallery();
   editor.load(image);
   history.add(image);
@@ -96,7 +138,13 @@ const session = new CaptureSession(update, receive, async error => {
   if (checkScreenAccess) {
     const {state, issue} = await checkScreenAccess();
     if (issue === 'cancel') return notice('已取消选取。');
-    if (state !== 'granted') return notice('当前版本未获录屏权限。请到工作台查看授权步骤。');
+    if (windowsFeedback) {
+      if (issue) return windowsFeedback(issue);
+      if (error.name === 'NotAllowedError') return windowsFeedback('denied');
+      if (error.name === 'NotFoundError') return windowsFeedback('no-display');
+      if (error.name !== 'AbortError') return windowsFeedback('unreadable');
+    }
+    if (desktop.mac && state !== 'granted') return notice('当前版本未获录屏权限。请到工作台查看授权步骤。');
     if (issue === 'no-display') return notice('无法匹配当前屏幕，请点「指定来源」选择显示器。');
     if (issue === 'unavailable') return notice('系统未能提供屏幕列表，请重试或重新启动 FloatShot。');
   }

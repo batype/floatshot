@@ -10,9 +10,13 @@
 
 ## Windows 10 / 11 x64
 
-- 安装版运行 `FloatShot-1.0.1-Setup-x64.exe`，按向导为当前用户安装。
-- 免安装版先把 `FloatShot-1.0.1-Windows-x64.zip` 完整解压到一个文件夹，双击其中的 `FloatShot.exe`。请保留同一文件夹里的其他文件。
+- 安装版运行 `FloatShot-1.0.2-Setup-x64.exe`，按向导为当前用户安装。
+- 免安装版先把 `FloatShot-1.0.2-Windows-x64.zip` 完整解压到一个文件夹，双击其中的 `FloatShot.exe`。请保留同一文件夹里的其他文件。
 - 两种方式均内置运行环境，无需安装 Node.js 和浏览器插件。应用没有代码签名证书，Windows 可能显示未知发布者。可以用 PowerShell 的 `Get-FileHash 文件名 -Algorithm SHA256` 核对校验值。受单位策略限制时，请联系管理员或使用[网页版](https://batype.github.io/floatshot/)。
+
+### Windows 截图排查
+
+点击「检测屏幕」查看显示器数量和当前屏幕的缩放比例。检测只读取显示器信息，不生成截图。如果检测不到当前屏幕，请确认连接、解锁桌面或恢复远程会话，再点「重新检测」。若只需要某个窗口，可点「指定来源」。受保护的内容和被组织策略限制的画面可能无法捕获。
 
 ## 桌面截图
 

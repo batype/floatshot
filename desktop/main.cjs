@@ -14,7 +14,9 @@ const web = 'https://batype.github.io/floatshot/';
 let main, floating, picker, overlay, displayId;
 let intent;
 let captureIssue = '';
-const screenAccess = () => mac ? systemPreferences.getMediaAccessStatus('screen') : 'granted';
+// Windows reports 'granted' even when the current desktop is unavailable.
+const screenAccess = () => mac ? systemPreferences.getMediaAccessStatus('screen') : 'unknown';
+const blockedOnMac = () => mac && screenAccess() !== 'granted';
 const detached = new Set();
 let concealed = [];
 let restoreTimer;
@@ -49,13 +51,25 @@ function register(name, fn) {
 }
 
 function registerActions() {
+  register('screen-access', () => ({
+    state: screenAccess(), version: app.getVersion(), issue: captureIssue,
+  }));
   if (mac) {
     register('screen-settings', screenSettings);
-    register('screen-access', () => ({
-      state: screenAccess(), version: app.getVersion(), issue: captureIssue,
-    }));
     register('reveal-app', () => shell.showItemInFolder(path.resolve(process.execPath, '../../..')));
   }
+  if (process.platform === 'win32') register('probe-display', async () => {
+    const id = currentDisplay(screen);
+    try {
+      const sources = await desktopCapturer.getSources({types:['screen'], thumbnailSize:{width:0,height:0}});
+      const displays = screen.getAllDisplays();
+      if (!findSource(id, displays, sources)) return {issue: 'no-display'};
+      const display = displays.find(d => String(d.id) === id);
+      return {count: displays.length, scale: Math.round(display.scaleFactor * 100)};
+    } catch {
+      return {issue: 'unavailable'};
+    }
+  });
   register('workspace', () => {
     if (main.isMinimized()) main.restore();
     main.show();
@@ -71,6 +85,10 @@ function registerActions() {
   });
   register('prepare-frame', async () => {
     if (!displayId) return;
+    if (!monitor()) {
+      captureIssue = 'no-display';
+      throw new Error('Display disconnected');
+    }
     restore();
     concealed = [main, floating, ...detached].filter(w => w && !w.isDestroyed() && w.isVisible() && !w.isMinimized());
     restoreTimer = setTimeout(restore, 12000);
@@ -170,12 +188,12 @@ function chooseSource(request, callback) {
   if (plan.target !== 'manual') {
     // On a user's first click macOS can list displays without asking for pixels.
     // Request a minimal preview so the OS can present its normal permission flow.
-    const size = screenAccess() === 'granted' ? 0 : 2;
+    const size = blockedOnMac() ? 2 : 0;
     desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: size, height: size } })
       .then(sources => findSource(plan.target, screen.getAllDisplays(), sources))
       .then(choice => {
         if (!choice) captureIssue = 'no-display';
-        const allowed = screenAccess() === 'granted';
+        const allowed = !blockedOnMac();
         callback(allowed && choice && trusted(request.frame) ? { video: choice } : null);
       }, () => {
         captureIssue = 'unavailable';
@@ -190,8 +208,9 @@ function chooseSource(request, callback) {
   });
   lock(win);
   if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  const denied = () => mac && systemPreferences.getMediaAccessStatus('screen') !== 'granted';
+  const denied = blockedOnMac;
   const unavailable = () => {
+    captureIssue = 'unavailable';
     if (!win.isDestroyed()) win.webContents.send('sources', [], denied());
   };
   let sources = [];
@@ -200,13 +219,13 @@ function chooseSource(request, callback) {
     if (event.senderFrame !== win.webContents.mainFrame) return;
     if (mac && id === 'settings') screenSettings().catch(() => {});
     choice = sources.find(item => item.id === id);
-    if (!choice) captureIssue = 'cancel';
     win.close();
   }
   ipcMain.on('select-source', select);
   win.once('closed', () => {
     ipcMain.removeListener('select-source', select);
     picker = null;
+    if (!choice && !captureIssue) captureIssue = 'cancel';
     displayId = choice?.id.startsWith('screen:') ? choice.display_id : null;
     if (!displayId && choice?.id.startsWith('screen:') && screen.getAllDisplays().length === 1) {
       displayId = String(screen.getPrimaryDisplay().id);

@@ -2,7 +2,7 @@ name: Windows desktop
 on:
   push:
     branches: [main, windows-desktop, mac-desktop]
-    paths: ['desktop/**', 'site/**', 'tests/desktop.cjs', '.github/workflows/windows.yml']
+    paths: ['desktop/**', 'site/**', 'tests/desktop.cjs', 'tests/display.cjs', '.github/workflows/windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +32,22 @@ jobs:
           FLOATSHOT_PACKAGED: '1'
       - name: Create installer and ZIP from the tested app
         run: npm run dist -- --prepackaged dist/win-unpacked --publish never
+      - name: Verify installer and portable ZIP
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = (Get-Item dist/FloatShot-*-Setup-x64.exe).FullName
+          $target = Join-Path $env:RUNNER_TEMP 'FloatShotInstall'
+          $portable = Join-Path $env:RUNNER_TEMP 'FloatShotPortable'
+          $job = Start-Process -FilePath $installer -ArgumentList "/S /D=$target" -Wait -PassThru
+          if ($job.ExitCode -ne 0) { throw "Installer exit $($job.ExitCode)" }
+          Expand-Archive -LiteralPath (Get-Item dist/FloatShot-*-Windows-x64.zip).FullName -DestinationPath $portable
+          foreach ($name in 'FloatShot.exe', 'resources/app.asar', 'locales/zh-CN.pak') {
+            $expected = (Get-FileHash "dist/win-unpacked/$name").Hash
+            foreach ($dir in $target, $portable) {
+              if ((Get-FileHash (Join-Path $dir $name)).Hash -ne $expected) { throw "Mismatch in $dir/$name" }
+            }
+          }
+          Write-Host "Installed files and extracted ZIP match the tested Windows application"
       - name: Compute checksums
         run: |
           Get-ChildItem dist/FloatShot-*.exe,dist/FloatShot-*.zip | ForEach-Object {

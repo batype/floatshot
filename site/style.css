@@ -311,12 +311,99 @@ h3 { font-size: 15px; margin: 14px 0 5px; }
 .desktop-region .region-info { min-width: 150px; }
 .desktop-region .region-bar button { pointer-events: auto; }
 .desktop-region:has(.selection:not([hidden])) .region-bar button { display: none; }
-.single-pin { margin: 0; background: #10201e; }
-.single-pin img { width: 100vw; height: 100dvh; object-fit: contain; display: block; }
-.single-pin button { position: fixed; top: 6px; right: 6px; background: white; color: var(--green); box-shadow: 0 1px 6px #0003; }
-.single-pin:not(:hover) button:not(:focus) { opacity: 0; }
-
 .screen-access { margin-top: 14px; padding: 14px; background: #fff7e8; color: #634016; border: 1px solid #f1d7a9; border-radius: 12px; }
 .screen-access p { margin: 6px 0 10px; font-size: 13px; line-height: 1.7; }
 .screen-access .group { gap: 4px; flex-wrap: wrap; }
 .screen-access button { padding: 7px; font-size: 12px; }
+
+/* Keep the workstation, capture panel and independent pin controls separate. */
+.desktop .wrap { width: min(1320px, calc(100% - 56px)); }
+.desktop .nav { height: 62px; gap: 20px; }
+.desktop .brand { font-size: 21px; }
+.desktop .logo { width: 34px; height: 34px; }
+.desktop nav { margin-left: auto; gap: 2px; font-size: 13px; }
+.desktop .workspace { margin-top: 20px; gap: 18px; grid-template-columns: minmax(0,1fr) 320px; }
+.desktop .panel { border-radius: 14px; }
+.desktop .panel-title { min-height: 54px; padding: 0 18px; }
+.desktop .preview .panel-title > span { display: flex; align-items: center; gap: 4px; margin: 0 auto 0 16px; color: var(--muted); font-size: 12px; }
+.desktop .preview .panel-title span :is(i,svg) { width: 15px; height: 15px; }
+.desktop .stage { min-height: clamp(240px,34vh,390px); padding: 16px; }
+.desktop #canvas { max-height: clamp(210px,36vh,520px); }
+.desktop .settings { padding: 20px; }
+.desktop .choices { grid-template-columns: 1fr 1fr; gap: 3px; background: #f0f4f3; border-radius: 10px; padding: 4px; margin: 16px 0 0; }
+.desktop .choices label { position: relative; justify-content: center; padding: 9px 0; border: 0; border-radius: 7px; color: #60716e; }
+.desktop .choices label:has(:checked) { background: white; box-shadow: 0 1px 5px #194b3c1a; }
+.desktop .choices label:has(:focus-visible) { outline: 2px solid var(--green); }
+.desktop .choices input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+.desktop .choices strong { font-size: 14px; }
+.desktop .choices small { display: none; }
+#mode-hint { min-height: 52px; padding: 9px 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
+.desktop .large { font-size: 14px; min-height: 43px; margin: 0; }
+.desktop #pip { margin-top: 10px; }
+.desktop .session-row { font-size: 13px; }
+.desktop .session-row button:not(.stop) { background: #f3f8f6; }
+.desktop .tip { margin-top: auto; padding-top: 17px; line-height: 1.65; font-size: 12px; }
+.desktop .history { margin: 18px 0; }
+.desktop #history { grid-template-columns: repeat(auto-fill, minmax(176px,1fr)); padding: 0 18px 18px; gap: 12px; }
+.desktop #history-note { padding: 0; flex: 1; margin: 0 10px; font-size: 12px; }
+.desktop .view img { aspect-ratio: 2; }
+.desktop .history .panel-title { flex-wrap: wrap; }
+@media (max-width: 990px) {
+  .desktop #history-note { order: 1; flex: 0 0 100%; margin: 0 0 12px; }
+  .desktop .history .panel-title { padding-top: 8px; }
+}
+.desktop .tools { padding: 10px 12px; }
+.desktop .tools .group { gap: 3px; }
+.desktop .caption { padding: 0 18px 12px; }
+.metadata { gap: 6px; padding: 9px 8px 0; font-size: 11px; }
+.metadata span { order: -1; color: #49665c; background: #eff5f2; padding: 2px 4px; border-radius: 4px; }
+.metadata .resolution { margin-left: auto; white-space: nowrap; }
+@media (max-width: 960px) {
+  .desktop .wrap { width: calc(100% - 28px); }
+  .desktop .workspace { grid-template-columns: minmax(0,1fr) 280px; gap: 12px; }
+  .desktop .settings { padding: 16px; }
+  .desktop .nav { gap: 10px; }
+  .desktop nav .quiet { padding-inline: 6px; font-size: 12px; }
+  .desktop .tools button { padding: 7px 5px; gap: 4px; font-size: 13px; }
+}
+@media (max-width: 850px) {
+  .desktop .preview .panel-title > span { display: none; }
+  .desktop .tools button:not(#pin) i { display: none; }
+}
+@media (max-width: 520px) {
+  .metadata { flex-wrap: wrap; }
+}
+#pin-manager { background: var(--tint); color: var(--green); font-size: 13px; gap: 6px; }
+#pin-total,#record-count { padding: 2px 7px; font-size: 12px; line-height: 16px; border-radius: 6px; background: #e7efec; color: #526b62; }
+#pin-total { color: white; background: var(--green); }
+#pin-menu {
+  margin: 0; position: fixed; inset: 56px auto auto max(14px, (100vw - 1320px)/2);
+  width: 300px; max-height: calc(100dvh - 80px); padding: 0; color: inherit;
+  border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 35px #153d3030;
+}
+#pin-menu .panel-title { position: sticky; top: 0; background: white; border-bottom: 1px solid var(--line); }
+#pin-menu h2 { font-size: 15px; }
+#pin-empty { padding: 18px; color: var(--muted); line-height: 1.65; }
+#pin-list:not(:empty) { padding: 6px; }
+.pin-entry { display: flex; align-items: center; gap: 4px; }
+.pin-entry.muted img { opacity: .4; }
+.pin-entry img { width: 56px; height: 42px; object-fit: contain; background: #edf2f0; border-radius: 5px; }
+.pin-entry .locate { flex: 1; text-align: left; gap: 12px; }
+.pin-entry small { margin: 1px 0 0; }
+.pin-entry span,#pin-visibility { font-size: 13px; margin-left: auto; color: var(--green); }
+.single-pin { background: #17211f; overflow: hidden; user-select: none; }
+.pin-frame { height: 100dvh; display: flex; overflow: hidden; }
+.pin-frame img { margin: auto; max-width: 100%; max-height: 100%; cursor: zoom-in; }
+.pin-frame:not(.actual) img { width: 100%; height: 100%; object-fit: contain; }
+.pin-frame.actual { overflow: auto; scrollbar-width: thin; }
+.pin-frame.actual img { flex: none; max-width: none; max-height: none; cursor: grab; touch-action: none; }
+.pin-frame.actual img:active { cursor: grabbing; }
+.pin-tools,.single-pin [role=status] {
+  position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+  background: #fffffff5; display: flex; padding: 4px; gap: 2px; border-radius: 11px;
+  box-shadow: 0 2px 12px #0e292838; transition: opacity .15s;
+}
+.pin-tools button { width: 36px; height: 32px; padding: 0; font-size: 13px; }
+.single-pin:not(:hover) .pin-tools:not(:has(:focus-visible)),.pin-frame:active ~ .pin-tools { opacity: 0; }
+.single-pin [role=status] { background: #13382eee; color: white; bottom: 58px; font-size: 12px; padding: 6px 10px; width: max-content; max-width: 94%; pointer-events: none; }
+.single-pin [role=status]:empty { display: none; }

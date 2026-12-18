@@ -10,7 +10,6 @@ export function createBoard(win, copy) {
   const status = doc.getElementById('pin-status');
   const pins = new Map();
   let enlarged = null;
-  let nextPin = 0;
   let timeout;
 
   function focusMode(enabled) {
@@ -64,49 +63,12 @@ export function createBoard(win, copy) {
     const url = URL.createObjectURL(blob);
     tile.querySelector('img').src = url;
     const pin = { tile, url };
-    if (window.floatshot) {
-      const pop = doc.createElement('button');
-      pop.className = 'pop-pin';
-      pop.title = '独立置顶';
-      pop.setAttribute('aria-label', pop.title);
-      pop.innerHTML = '<i data-icon="float"></i>';
-      decorate(pop);
-      tile.querySelector('.tile-actions').prepend(pop);
-      const name = 'floatshot-pin-' + ++nextPin;
-      pop.onclick = () => {
-        if (pin.popup && !pin.popup.closed) return pin.popup.focus();
-        const thumb = tile.querySelector('img');
-        const ratio = thumb.naturalWidth / thumb.naturalHeight || 1;
-        const width = Math.min(560, Math.max(200, Math.round(420 * ratio)));
-        const height = Math.max(110, Math.min(560, Math.round(width / ratio)));
-        const popup = window.open('about:blank', name, 'popup,width=' + width + ',height=' + height);
-        if (!popup) return report('无法打开贴图。');
-        pin.popup = popup;
-        const pane = popup.document;
-        pane.title = 'FloatShot · 独立贴图';
-        pane.head.append(doc.querySelector('link[rel=stylesheet]').cloneNode());
-        pane.body.className = 'single-pin';
-        const photo = pane.createElement('img');
-        photo.src = url;
-        photo.alt = '固定截图';
-        pane.body.append(photo);
-        const button = pane.createElement('button');
-        button.textContent = '复制';
-        button.onclick = () => copy(popup, blob, message => {
-          button.textContent = message;
-          popup.setTimeout(() => { button.textContent = '复制'; }, 1600);
-        });
-        pane.body.append(button);
-        popup.addEventListener('keydown', e => { if (e.key === 'Escape') popup.close(); });
-      };
-    }
     tile.querySelector('.expand').onclick = () => {
       enlarged = enlarged === tile ? null : tile;
       layout();
     };
     tile.querySelector('.copy-pin').onclick = () => copy(win, blob, report);
     tile.querySelector('.unpin').onclick = () => {
-      pin.popup?.close();
       URL.revokeObjectURL(url);
       pins.delete(blob);
       tile.remove();
@@ -129,8 +91,7 @@ export function createBoard(win, copy) {
   return {
     add,
     dispose() {
-      for (const { url, popup } of pins.values()) {
-        popup?.close();
+      for (const { url } of pins.values()) {
         URL.revokeObjectURL(url);
       }
       pins.clear();

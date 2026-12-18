@@ -1,3 +1,4 @@
+import { createDesktopPins } from './pins.js';
 import { createBoard } from './board.js';
 import { CaptureSession } from './capture.js';
 import { createEditor } from './editor.js';
@@ -7,6 +8,7 @@ import { decorate, drawLandscape } from './art.js';
 const $ = id => document.getElementById(id);
 const mode = () => document.querySelector('[name="mode"]:checked').value;
 const desktop = window.floatshot;
+const desktopPins = desktop && createDesktopPins(desktop, copy, save);
 const canFloat = !!desktop || !!window.documentPictureInPicture?.requestWindow;
 const canCapture = !!navigator.mediaDevices?.getDisplayMedia;
 let floating = null;
@@ -21,9 +23,28 @@ const mini = id => floating?.document.getElementById(id);
 if (desktop) {
   const pasteKey = desktop.mac ? '⌘ V' : 'Ctrl + V';
   document.title = desktop.mac ? 'FloatShot · Mac 桌面版' : 'FloatShot · Windows 桌面版';
-  document.querySelector('h1').textContent = '桌面截图工作台';
-  document.querySelector('[value="single"]').closest('label').querySelector('small').textContent = '直接截取鼠标所在屏幕，截完自动停止';
-  $('tip').textContent = '截图和框选默认跟随鼠标所在屏幕。需要其他显示器或应用窗口时，点「指定来源」。';
+  document.body.classList.add('desktop');
+  const heading = document.querySelector('.heading');
+  document.querySelector('.preview h2').after(heading.querySelector('span'));
+  heading.remove();
+  document.querySelector('.placeholder p').textContent = '拖入图片，或按 ' + pasteKey + ' 粘贴';
+  document.querySelector('.history h2').after($('history-note'));
+  const modeHint = document.createElement('p');
+  modeHint.id = 'mode-hint';
+  document.querySelector('.choices').after(modeHint);
+  $('capture').classList.replace('outline', 'primary');
+  $('pip').classList.replace('primary', 'outline');
+  document.querySelector('.capture-row').after($('pip'));
+  $('tip').textContent = '截取屏幕时自动隐藏工作台、悬浮窗和贴图。置顶图片可从左上角「桌面贴图」找回。';
+  $('pin').lastChild.textContent = '独立置顶';
+  $('pin-record').lastChild.textContent = '置顶';
+  for (const root of [document, $('record').content, $('mini').content]) {
+    root.querySelectorAll('[data-pin], #quick-pin, #mini-pin').forEach(button => {
+      button.title = '在独立窗口置顶此图';
+      button.setAttribute('aria-label', '独立置顶');
+    });
+  }
+  $('mini').content.querySelector('#quick-pin').lastChild.textContent = '置顶';
   const tabs = document.createElement('a');
   tabs.href = 'https://batype.github.io/floatshot/';
   tabs.target = '_blank';
@@ -109,9 +130,9 @@ if (desktop) {
     checkScreenAccess();
   }
   guide.querySelector('h3').nextElementSibling.textContent = '点击「开启桌面悬浮窗」后可以最小化工作台。在悬浮窗中点击「编辑」返回工作台。关闭工作台会结束会话并关闭贴图。';
-  guide.querySelectorAll('h3')[1].nextElementSibling.textContent = '点击截图或框选时，直接截取鼠标所在的显示器。「指定来源」可单独选择其他显示器或应用窗口。截取显示器时，工作台和悬浮窗会临时隐藏。需要浏览器单个标签页时，点「浏览器标签页」打开网页版，截图后复制并按 ' + pasteKey + ' 粘贴回桌面版。两端的本机记录独立保存。';
+  guide.querySelectorAll('h3')[1].nextElementSibling.textContent = '点击截图或框选时，直接截取鼠标所在的显示器。「指定来源」可单独选择其他显示器或应用窗口。截取显示器时，工作台、悬浮窗和贴图会临时隐藏。需要浏览器单个标签页时，点「浏览器标签页」打开网页版，截图后复制并按 ' + pasteKey + ' 粘贴回桌面版。两端的本机记录独立保存。';
   guide.querySelectorAll('h3')[2].nextElementSibling.nextElementSibling.textContent = '连续模式下，点「截取选区」可重复截取同一位置。把悬浮窗拖到另一块屏幕后再截图，会跟随到新屏幕并提示重新框选。手动指定的来源保持到停止共享或再次指定。';
-  guide.querySelectorAll('h3')[4].nextElementSibling.textContent += '点击贴图上的「独立置顶」可单独拖放这张图。按 Esc 关闭独立窗口，原图仍保留在贴图面板中。';
+  guide.querySelectorAll('h3')[4].nextElementSibling.textContent = '点「独立置顶」保留当前裁剪和标注，点最近截图中的图钉置顶原图。每次置顶新开一个窗口，最多 10 张。拖动标题栏移动，拖动边缘缩放。双击按原始尺寸查看，拖动查看细节，按 Esc 恢复，再按一次关闭。移入图片可复制或保存。左上角「桌面贴图」可定位、关闭单张或隐藏、显示全部。关闭截图悬浮窗或删除记录不会关闭贴图。';
   guide.querySelectorAll('h3')[2].nextElementSibling.textContent = '点「框选截图」，在当前桌面的定格画面上拖动框选，松开鼠标截图，按 Esc 取消。选择应用窗口或系统无法定位显示器时，在预览内框选。只有选区进入历史记录。';
 }
 decorate(document);
@@ -171,6 +192,11 @@ function update() {
   const busy = session.busy;
   const continuous = mode() === 'continuous';
   const region = session.region;
+  if (desktop) {
+    $('mode-hint').textContent = continuous
+      ? '可重复截取同一选区，完成后手动停止共享。'
+      : '默认截取鼠标所在屏幕，截完自动停止。';
+  }
   const label = busy ? (session.picker ? '框选中…' : '请稍候…') : region ? '截取选区' : live ? '再次截图' : '直接截图';
   const surface = session.stream?.getVideoTracks()[0]?.getSettings().displaySurface;
   const sourceName = { monitor: '屏幕', window: '窗口', browser: '标签页' }[surface] || '画面';
@@ -292,7 +318,7 @@ function prepareFloating(win) {
   const openedAt = Date.now();
   win.addEventListener('pagehide', () => {
     if (floating !== win) return;
-    board.dispose();
+    board?.dispose();
     board = null;
     history.detach();
     floating = null;
@@ -301,7 +327,8 @@ function prepareFloating(win) {
       ? '悬浮窗未能保持打开，请在桌面版 Chrome 或 Edge 中打开本页。'
       : '悬浮窗已关闭。');
   }, { once: true });
-  board = createBoard(win, copy);
+  if (desktop) mini('board').remove();
+  else board = createBoard(win, copy);
   history.attach(win, navigating => {
     if (navigating) message = '';
     update();
@@ -322,12 +349,13 @@ function prepareFloating(win) {
 async function pin(blob, feedback = notice) {
   if (!canFloat) return feedback('此浏览器无法置顶图片，请在桌面版 Chrome 或 Edge 中打开。');
   try {
+    if (desktop) return feedback(await desktopPins.add(blob || await png()));
     // Start opening the native window in this click, before any asynchronous PNG encoding.
     const [win, snapshot] = await Promise.all([openFloating(true), blob || png()]);
     if (win.closed || win !== floating) return;
     feedback(board.add(snapshot));
   } catch {
-    feedback(desktop ? '无法固定到桌面，请重新打开悬浮窗。' : '无法固定到桌面，请检查画中画权限。');
+    feedback(desktop ? '无法打开独立贴图，请重试。' : '无法固定到桌面，请检查画中画权限。');
   }
 }
 

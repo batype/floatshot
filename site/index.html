@@ -13,6 +13,12 @@
 <body>
   <header class="header"><div class="wrap nav">
     <div class="brand"><span class="logo"><i></i></span>FloatShot</div>
+    <button hidden id="pin-manager" popovertarget="pin-menu"><i data-icon="pin"></i>桌面贴图 <b id="pin-total">0</b></button>
+    <div id="pin-menu" popover>
+      <div class="panel-title"><h2>桌面贴图</h2><button id="pin-visibility" hidden>全部隐藏</button></div>
+      <p id="pin-empty">点击截图旁的图钉，每张图都会打开一个独立置顶窗口。</p>
+      <div id="pin-list"></div>
+    </div>
     <nav><button id="help" class="quiet"><i data-icon="help"></i>使用说明</button><a class="quiet" href="https://github.com/batype/floatshot" target="_blank" rel="noopener"><i data-icon="github"></i>GitHub</a></nav>
   </div></header>
   <main class="wrap">
@@ -63,7 +69,7 @@
       </section>
     </div>
     <section class="history panel">
-      <div class="panel-title"><h2><i data-icon="clock"></i>最近截图</h2>
+      <div class="panel-title"><h2><i data-icon="clock"></i>最近截图<b id="record-count" hidden></b></h2>
         <div class="group"><button id="clear" hidden>清空</button><label class="switch"><input id="remember" type="checkbox" role="switch">保存在本机</label></div>
       </div>
       <p id="history-note">临时保留最近 10 张原图，刷新后清除。开启本机保存可保留后续截图。</p>
@@ -74,7 +80,7 @@
   <template id="record">
     <article class="record">
       <button class="view"><img alt=""></button>
-      <div class="metadata"><time></time><span></span></div>
+      <div class="metadata"><time></time><span></span><div class="resolution"></div></div>
       <div class="actions">
         <button class="duplicate" aria-label="复制原图" title="复制原图"><i data-icon="copy"></i>复制</button>
         <button class="pin-record" data-pin title="固定到桌面" aria-label="固定到桌面"><i data-icon="pin"></i></button>
@@ -118,6 +124,22 @@
       <h3>本机记录</h3><p>点击缩略图查看原图，按左右方向键切换，按 Esc 关闭。点「编辑」会将原图载入工作台，替换当前编辑内容。悬浮窗中点「记录」可翻看、复制和保存。临时记录最多 10 张，刷新或关闭标签页时清除。开启本机保存后，后续截图和导入图会保留最近 10 张原图。关闭保存后，已有本机记录仍可查看或删除。浏览器或系统禁用屏幕捕获时，仍可导入图片。</p>
     </div>
   </dialog>
+  <template id="pin-entry">
+    <div class="pin-entry">
+      <button class="locate"><img alt=""><div><b></b><small></small></div><span>定位</span></button>
+      <button class="remove" title="关闭贴图"><i data-icon="x"></i></button>
+    </div>
+  </template>
+  <template id="pin-view">
+    <div class="pin-frame"><img draggable="false" alt="" title="双击切换原始尺寸与适应窗口"></div>
+    <div role="status"></div>
+    <div class="pin-tools">
+      <button class="zoom-pin" title="原始尺寸" aria-pressed="false">1:1</button>
+      <button class="copy-pin" title="复制贴图" aria-label="复制贴图"><i data-icon="copy"></i></button>
+      <button class="save-pin" title="保存 PNG" aria-label="保存 PNG"><i data-icon="download"></i></button>
+      <button class="unpin remove" title="关闭贴图" aria-label="关闭贴图"><i data-icon="x"></i></button>
+    </div>
+  </template>
   <template id="tile">
     <article class="tile">
       <button class="expand" aria-pressed="false"><img alt=""></button>

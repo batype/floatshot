@@ -3,7 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const { currentDisplay, findSource } = require('./display.cjs');
+const { currentDisplay, findSource, placePin } = require('./display.cjs');
 const site = path.join(__dirname, app.isPackaged ? 'site' : '../site');
 const mac = process.platform === 'darwin';
 const icon = mac ? undefined : path.join(__dirname, 'floatshot.ico');
@@ -17,7 +17,7 @@ let captureIssue = '';
 // Windows reports 'granted' even when the current desktop is unavailable.
 const screenAccess = () => mac ? systemPreferences.getMediaAccessStatus('screen') : 'unknown';
 const blockedOnMac = () => mac && screenAccess() !== 'granted';
-const detached = new Set();
+const detached = new Map();
 let concealed = [];
 let restoreTimer;
 
@@ -75,6 +75,21 @@ function registerActions() {
     main.show();
     main.focus();
   });
+  register('pin-action', (name, action) => {
+    const win = detached.get(name);
+    if (!win || win.isDestroyed()) return;
+    if (action === 'close') return win.close();
+    if (action === 'hide') {
+      concealed = concealed.filter(item => item !== win);
+      win.hide();
+    } else if (action === 'show' || action === 'focus') {
+      if (win.isMinimized()) win.restore();
+      if (action === 'focus') {
+        win.show();
+        win.focus();
+      } else win.showInactive();
+    }
+  });
   register('capture-target', (manual, previous) => {
     // Resolve before any window is hidden or the user moves the pointer.
     captureIssue = '';
@@ -90,7 +105,7 @@ function registerActions() {
       throw new Error('Display disconnected');
     }
     restore();
-    concealed = [main, floating, ...detached].filter(w => w && !w.isDestroyed() && w.isVisible() && !w.isMinimized());
+    concealed = [main, floating, ...detached.values()].filter(w => w && !w.isDestroyed() && w.isVisible() && !w.isMinimized());
     restoreTimer = setTimeout(restore, 12000);
     for (const win of concealed) win.hide();
     await delay(160);
@@ -149,9 +164,10 @@ function handleWindows() {
         ...options, title: 'FloatShot', minWidth: 340, minHeight: 205, useContentSize: true,
       }};
     }
-    if (/^floatshot-pin-\d+$/.test(frameName) && detached.size < 10) {
+    if (/^floatshot-pin-\d+$/.test(frameName) && !detached.has(frameName) && detached.size < 10) {
       return { action: 'allow', overrideBrowserWindowOptions: {
-        ...options, title: 'FloatShot · 贴图', minWidth: 170, minHeight: 110, useContentSize: true,
+        ...options, title: 'FloatShot · 贴图', minWidth: 212, minHeight: 124, useContentSize: true,
+        show: false, backgroundColor: '#17211f',
       }};
     }
     const display = monitor();
@@ -170,8 +186,12 @@ function handleWindows() {
       floating = win;
       win.on('closed', () => { floating = null; });
     } else if (frameName.startsWith('floatshot-pin-')) {
-      detached.add(win);
-      win.on('closed', () => detached.delete(win));
+      const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+      const occupied = [...detached.values(), floating].filter(w => w && !w.isDestroyed() && w.isVisible());
+      win.setPosition(...placePin(area, win.getBounds(), occupied.map(w => w.getBounds())));
+      detached.set(frameName, win);
+      win.on('closed', () => detached.delete(frameName));
+      win.show();
     } else {
       overlay = win;
       win.on('closed', () => { overlay = null; });

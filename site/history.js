@@ -112,7 +112,11 @@ export function setupHistory({ load, copy, save, pin, notice }) {
     const preview = item.querySelector('.view');
     preview.setAttribute('aria-label', '查看 ' + describe(entry) + ' 的原图');
     preview.onclick = () => view(entry);
-    item.querySelector('img').src = entry.url;
+    const image = item.querySelector('img');
+    image.onload = () => {
+      item.querySelector('.resolution').textContent = image.naturalWidth + ' × ' + image.naturalHeight;
+    };
+    image.src = entry.url;
     const time = item.querySelector('time');
     time.textContent = clock.format(entry.time);
     time.title = describe(entry);
@@ -132,8 +136,12 @@ export function setupHistory({ load, copy, save, pin, notice }) {
       entry.url ||= URL.createObjectURL(entry.blob);
     }
     list.replaceChildren(...entries.map(card));
+    $('record-count').hidden = !entries.length;
+    $('record-count').textContent = entries.length;
     $('clear').hidden = entries.length === 0;
-    $('history-note').textContent = remember.checked
+    $('history-note').textContent = window.floatshot && entries.length
+      ? (remember.checked ? '本机保留最近 10 张原图。' : '新截图临时保留 10 张，退出后清除。')
+      : remember.checked
       ? '本机保留最近 10 张原图。点击缩略图查看，或直接复制。'
       : '新截图临时保留最近 10 张，刷新后清除。开启本机保存可保留后续截图。';
     if (viewer.open) {
@@ -186,7 +194,7 @@ export function setupHistory({ load, copy, save, pin, notice }) {
     });
   }
   $('clear').onclick = () => {
-    if (!confirm('清空本页的临时记录和此浏览器中的全部本机截图记录？')) return;
+    if (!confirm(window.floatshot ? '清空全部临时和本机记录？已置顶的图片将继续显示。' : '清空本页的临时记录和此浏览器中的全部本机截图记录？')) return;
     enqueue(async () => {
       if (stored.length) await sync(store => store.clear());
       temporary.length = 0;

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('floatshot', {
   access: () => ipcRenderer.invoke('screen-access'),
   reveal: () => ipcRenderer.invoke('reveal-app'),
   settings: () => ipcRenderer.invoke('screen-settings'),
+  pinAction: (name, action) => ipcRenderer.invoke('pin-action', name, action),
   workspace: () => ipcRenderer.invoke('workspace'),
   target: (manual, previous) => ipcRenderer.invoke('capture-target', manual, previous),
   prepareFrame: () => ipcRenderer.invoke('prepare-frame'),

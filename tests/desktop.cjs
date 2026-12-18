@@ -19,6 +19,11 @@ async function test() {
     args: ['--user-data-dir=' + temp, ...(packed ? [] : [root])], timeout: 30000,
   });
   app.on('console', msg => { if (msg.type() === 'error') console.error(msg.text()); });
+  async function previewOf(win, name) {
+    if (process.env.FLOATSHOT_PREVIEW) {
+      await win.screenshot({path:path.join(process.env.FLOATSHOT_PREVIEW, 'shot-' + name + '.png')});
+    }
+  }
   function trace(page) {
     page.setDefaultTimeout(15000);
     page.on('console', msg => { if (msg.type() === 'warning') console.warn(msg.text().slice(0,200)); });
@@ -49,6 +54,7 @@ async function test() {
     await app.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({canceled:false, filePath});
     }, savePath);
+    await previewOf(page, 'empty');
     await page.check('#remember');
     await page.evaluate(async () => {
       const canvas = document.createElement('canvas');
@@ -63,6 +69,7 @@ async function test() {
       window.dispatchEvent(new DragEvent('drop', {dataTransfer:dt}));
     });
     await page.locator('#history img').first().waitFor();
+    await previewOf(page, 'workspace');
     await page.click('#copy');
     await page.locator('#status').filter({hasText:'已复制'}).waitFor();
     assert.deepEqual(await app.evaluate(async ({clipboard,nativeImage}) => {
@@ -86,33 +93,100 @@ async function test() {
     await page.locator('#history img').first().waitFor();
     console.log('Import, crop, undo, clipboard, native save and persistent history passed');
     const next = () => app.waitForEvent('window', {timeout:20000});
-    const opened = next();
-    await page.click('.pin-record');
-    const panel = await opened;
-    await panel.locator('.tile').waitFor();
+    async function pinFrom(source, selector, width) {
+      const opened = next();
+      await source.click(selector);
+      const win = await opened;
+      const photo = win.locator('.pin-frame img');
+      await photo.waitFor();
+      assert.equal(await photo.evaluate(async i => { await i.decode(); return i.naturalWidth; }), width);
+      assert.equal(await win.locator('img').count(), 1);
+      assert(await (await app.browserWindow(win)).evaluate(w => w.isAlwaysOnTop()));
+      return win;
+    }
+
+    const firstPin = await pinFrom(page, '.pin-record', 400);
+    assert.equal(app.windows().length, 2);
     await page.click('.view');
+    const viewed = await pinFrom(page, '#pin-record', 400);
+    await dismiss(viewed);
     await page.click('#edit-record');
-    await page.click('#pin');
-    await panel.locator('.tile').nth(1).waitFor();
-    const nativePanel = await app.browserWindow(panel);
-    assert(await nativePanel.evaluate(w => w.isAlwaysOnTop()));
-    await panel.click('#toggle-tools');
-    await panel.locator('.tile').first().hover();
-    const popping = next();
-    await panel.locator('.pop-pin').first().click();
-    const single = await popping;
-    await single.locator('img').waitFor();
-    assert.equal(await single.locator('img').evaluate(async i=>{await i.decode();return i.naturalWidth}),400);
-    assert(await (await app.browserWindow(single)).evaluate(w => w.isAlwaysOnTop()));
-    await dismiss(single);
-    await panel.bringToFront();
-    await panel.locator('.tile').first().hover();
-    await panel.locator('.copy-pin').first().click();
-    await panel.locator('#pin-status').filter({hasText:'已复制'}).waitFor();
-    await panel.locator('.unpin').first().click();
-    assert.equal(await panel.locator('.tile').count(),1);
-    await panel.click('#toggle-tools');
-    console.log('Native always-on-top, two pins, copy, removal and focus mode passed');
+    await canvas.waitFor();
+    const rect = await canvas.boundingBox();
+    await page.mouse.move(rect.x + 10, rect.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + 270, rect.y + 160, { steps: 4 });
+    await page.mouse.up();
+    const secondPin = await pinFrom(page, '#pin', 260);
+    await page.click('#undo');
+    assert.equal(await canvas.evaluate(c => c.width), 400);
+    const firstWindow = await app.browserWindow(firstPin);
+    const secondWindow = await app.browserWindow(secondPin);
+    assert.notEqual(await firstWindow.evaluate(w => w.id), await secondWindow.evaluate(w => w.id));
+    const boundsBefore = await secondWindow.evaluate(w => w.getBounds());
+    assert.notDeepEqual(await firstWindow.evaluate(w => w.getPosition()), [boundsBefore.x, boundsBefore.y]);
+    await firstWindow.evaluate(w => { w.setPosition(100, 120); w.setContentSize(280, 155); });
+    assert.deepEqual(await secondWindow.evaluate(w => w.getBounds()), boundsBefore);
+    await firstPin.locator('.pin-frame img').dblclick();
+    await firstPin.locator('.actual').waitFor();
+    assert.equal(await secondPin.locator('.actual').count(), 0);
+    await firstPin.keyboard.press('Escape');
+    await firstPin.locator('.actual').waitFor({state:'detached'});
+    await secondPin.hover('.pin-frame');
+    await previewOf(secondPin, 'pin');
+    await secondPin.click('.copy-pin');
+    await secondPin.locator('[role=status]').filter({hasText:'已复制'}).waitFor();
+    await secondPin.click('.save-pin');
+    await secondPin.locator('[role=status]').filter({hasText:'已保存'}).waitFor();
+    assert.equal((await fs.readFile(savePath)).readUInt32BE(16), 260);
+    assert.equal(await page.innerText('#pin-total'), '2');
+    await page.click('#pin-manager');
+    if (process.env.FLOATSHOT_PREVIEW) {
+      await previewOf(page, 'menu');
+      const mainWindow = await app.browserWindow(page);
+      await mainWindow.evaluate(w => w.setSize(780, 600));
+      await page.waitForFunction(() => innerWidth <= 780);
+      await previewOf(page, 'narrow');
+      await mainWindow.evaluate(w => w.setSize(1180, 830));
+    }
+    await page.click('#pin-visibility');
+    await page.locator('#pin-visibility').filter({hasText:'全部显示'}).waitFor();
+    assert(!await firstWindow.evaluate(w => w.isVisible()));
+    assert(!await secondWindow.evaluate(w => w.isVisible()));
+    await page.click('#pin-visibility');
+    await page.locator('.locate').last().click();
+    assert(await firstWindow.evaluate(w => w.isVisible()));
+    assert(await secondWindow.evaluate(w => w.isVisible()));
+    await dismiss(firstPin);
+    await page.locator('#pin-total').filter({hasText:'1'}).waitFor();
+    const openPanel = async () => {
+      const opened = next();
+      await page.click('#pip');
+      const panel = await opened;
+      await panel.locator('#snap').waitFor();
+      assert.equal(await panel.locator('#board').count(), 0);
+      assert(await (await app.browserWindow(panel)).evaluate(w => w.isAlwaysOnTop()));
+      return panel;
+    };
+    const mini = await openPanel();
+    await previewOf(mini, 'mini');
+    await mini.click('#records');
+    const fromGallery = await pinFrom(mini, '#mini-pin', 400);
+    await dismiss(fromGallery);
+    await mini.click('#records');
+    const thirdPin = await pinFrom(mini, '#quick-pin', 400);
+    await mini.close();
+    await page.locator('#pip').filter({hasText:'开启'}).waitFor();
+    assert(!thirdPin.isClosed() && !secondPin.isClosed());
+    await page.click('#pin-manager');
+    const closed = thirdPin.waitForEvent('close');
+    await page.locator('.pin-entry .remove').first().click();
+    await closed;
+    await page.keyboard.press('Escape');
+    await page.locator('#pin-total').filter({hasText:'1'}).waitFor();
+    assert.equal(await page.locator('#history img').count(), 1);
+    const panel = await openPanel();
+    console.log('Independent pin windows, placement, edited snapshot, zoom, clipboard, save, hide/show, locate, panel close and single removal passed');
     if (mac) {
       await page.getByRole('button',{name:'录屏权限'}).waitFor();
       // Exercise the real media request and cancellation without reading any Mac pixels.
@@ -176,17 +250,18 @@ async function test() {
       await preview.waitFor();
       const display = await app.evaluate(({screen})=>screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds);
       await overlay.waitForFunction(({width,height})=>innerWidth===width && innerHeight===height, display);
-      const b = await preview.boundingBox();
-      console.log('Current monitor and overlay',display,b);
-      await overlay.mouse.move(b.width*.25,b.height*.25);
+      const overlayBounds = await preview.boundingBox();
+      console.log('Current monitor and overlay',display,overlayBounds);
+      await overlay.mouse.move(overlayBounds.width*.25,overlayBounds.height*.25);
       await overlay.mouse.down();
-      await overlay.mouse.move(b.width*.75,b.height*.75,{steps:4});
+      await overlay.mouse.move(overlayBounds.width*.75,overlayBounds.height*.75,{steps:4});
       await overlay.mouse.up();
       await page.locator('#whole').waitFor();
       await page.click('#capture');
       await page.locator('#history img').nth(2).waitFor();
       assert.deepEqual(await canvas.evaluate(c=>[c.width,c.height]),[320,240]);
       await page.click('#stop');
+      assert(await secondWindow.evaluate(w => w.isVisible()));
       console.log('macOS synthetic stream, selection and continuous repeat passed');
       return;
     }

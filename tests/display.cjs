@@ -19,3 +19,14 @@ assert.equal(findSource('5', [displays[0]], [unknown]),unknown);
 assert.equal(findSource('8', [displays[0]], sources),undefined);
 assert.equal(findSource('8', displays, [sources[0],sources[0]]),undefined);
 console.log('Pointer monitor, reversed order, single display, missing IDs and disconnect passed');
+
+const { placePin } = require('../desktop/display.cjs');
+const area = {x:-1600,y:-50,width:1600,height:900};
+const size = {width:410,height:330};
+const [x,y] = placePin(area,size,[]);
+const [left,top] = placePin(area,size,[{x,y,...size}]);
+assert(x + size.width <= 0 && y >= area.y);
+assert(left >= area.x && left + size.width < x && top === y);
+const [cascadeX,cascadeY] = placePin(area,size,[area]);
+assert(cascadeX < x && cascadeY > y && cascadeY + size.height < area.y + area.height);
+console.log('Independent pin placement on a secondary display and crowded desktop passed');

@@ -48,17 +48,31 @@ jobs:
             }
           }
           Write-Host "Installed files and extracted ZIP match the tested Windows application"
-      - name: Compute checksums
+      - name: Prepare separate downloads and checksums
+        id: packages
         run: |
-          Get-ChildItem dist/FloatShot-*.exe,dist/FloatShot-*.zip | ForEach-Object {
-            (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + "  " + $_.Name
-          } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
+          foreach ($suffix in 'Setup-x64.exe', 'Windows-x64.zip') {
+            $file = Get-Item -LiteralPath "dist/FloatShot-$version-$suffix" -ErrorAction Stop
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)" | Set-Content -Encoding ascii "$($file.FullName).sha256"
+          }
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
         with:
-          name: FloatShot-Windows-x64
+          name: FloatShot-${{ steps.packages.outputs.version }}-Windows-x64-Setup
           if-no-files-found: error
           compression-level: 0
           path: |
-            desktop/dist/FloatShot-*.exe
-            desktop/dist/FloatShot-*.zip
-            desktop/dist/SHA256SUMS.txt
+            desktop/dist/FloatShot-${{ steps.packages.outputs.version }}-Setup-x64.exe
+            desktop/dist/FloatShot-${{ steps.packages.outputs.version }}-Setup-x64.exe.sha256
+      - name: Upload Windows portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: FloatShot-${{ steps.packages.outputs.version }}-Windows-x64-Portable
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            desktop/dist/FloatShot-${{ steps.packages.outputs.version }}-Windows-x64.zip
+            desktop/dist/FloatShot-${{ steps.packages.outputs.version }}-Windows-x64.zip.sha256

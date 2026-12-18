@@ -10,6 +10,8 @@
 
 ## Windows 10 / 11 x64
 
+在 [Windows 构建任务](https://github.com/batype/floatshot/actions/workflows/windows.yml) 中打开最近一次成功的构建，从 Artifacts 下载一项即可。选择以 `Setup` 结尾的安装版，或以 `Portable` 结尾的免安装版。先解压 GitHub 下载的外层压缩包，里面有对应的程序包和同名 `.sha256` 校验文件。
+
 - 安装版运行 `FloatShot-1.1.0-Setup-x64.exe`，按向导为当前用户安装。
 - 免安装版先把 `FloatShot-1.1.0-Windows-x64.zip` 完整解压到一个文件夹，双击其中的 `FloatShot.exe`。请保留同一文件夹里的其他文件。
 - 两种方式均内置运行环境，无需安装 Node.js 和浏览器插件。应用没有代码签名证书，Windows 可能显示未知发布者。可以用 PowerShell 的 `Get-FileHash 文件名 -Algorithm SHA256` 核对校验值。受单位策略限制时，请联系管理员或使用[网页版](https://batype.github.io/floatshot/)。

@@ -8,7 +8,9 @@ Apple 芯片版可生成 APP 和 DMG，支持原生悬浮窗、多张独立贴�
 
 ## Windows 桌面版
 
-面向 Windows 10/11 x64，提供当前用户安装程序和免安装 ZIP。桌面版支持选择显示器、直接在定格桌面框选、截取应用窗口、连续截取同一选区，以及编辑、置顶、复制、保存和管理历史。通过[Windows 构建任务](https://github.com/batype/floatshot/actions/workflows/windows.yml)获取已通过测试的安装包与校验值。尚未进行代码签名。
+面向 Windows 10/11 x64。打开 [Windows 构建任务](https://github.com/batype/floatshot/actions/workflows/windows.yml) 中最近一次成功的构建，在 Artifacts 中任选一项下载。选 **Setup** 安装到当前用户，或选 **Portable** 解压后运行。两项均附带各自的 SHA-256 校验文件，尚未进行代码签名。
+
+桌面版支持选择显示器、直接在定格桌面框选、截取应用窗口、连续截取同一选区，以及编辑、置顶、复制、保存和管理历史。
 
 ## 网页版
 
